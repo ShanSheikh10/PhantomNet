@@ -1,0 +1,11 @@
+[lab]
+enabled = false
+name = "phantomnet-local-lab"
+
+[policy]
+allowed_actions = ["observe", "simulate", "log"]
+require_configured_target = true
+
+[audit]
+enabled = true
+log_path = "data/logs/audit.jsonl"
