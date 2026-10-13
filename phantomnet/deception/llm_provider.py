@@ -1,0 +1,76 @@
+"""Local Ollama provider for PhantomNet's deception layer."""
+
+import json
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+DEFAULT_MODEL = "qwen2.5:1.5b"
+DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+DEFAULT_TIMEOUT = 30.0
+
+
+class LLMProviderError(RuntimeError):
+    """Raised when the local LLM cannot return a valid response."""
+
+
+def generate_text(
+    prompt: str,
+    *,
+    model: str = DEFAULT_MODEL,
+    base_url: str = DEFAULT_BASE_URL,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> str:
+    """Generate text through Ollama's local API.
+
+    Generated text is untrusted data. This function never executes it.
+    """
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("prompt must be a non-empty string")
+
+    if not isinstance(model, str) or not model.strip():
+        raise ValueError("model must be a non-empty string")
+
+    if not isinstance(base_url, str) or not base_url.strip():
+        raise ValueError("base_url must be a non-empty string")
+
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("timeout must be a positive number")
+
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+    }
+
+    request = Request(
+        url=f"{base_url.rstrip('/')}/api/generate",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        raise LLMProviderError(
+            f"Ollama returned HTTP {exc.code}"
+        ) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise LLMProviderError(
+            "Could not connect to Ollama or the request failed"
+        ) from exc
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise LLMProviderError(
+            "Ollama returned an invalid response"
+        ) from exc
+
+    if not isinstance(result, dict) or not isinstance(
+        result.get("response"), str
+    ):
+        raise LLMProviderError(
+            "Ollama response is missing generated text"
+        )
+
+    return result["response"].strip()

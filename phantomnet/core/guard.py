@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 from phantomnet.core.audit import write_audit_event
 from phantomnet.core.config import DEFAULT_CONFIG, PROJECT_ROOT, load_lab_config
@@ -11,10 +12,19 @@ def check_and_audit(
     action: str,
     config_path: str | Path = DEFAULT_CONFIG,
     log_path: str | Path | None = None,
+    validated_config: dict[str, Any] | None = None,
 ) -> bool:
-    """Authorize using lab configuration; deny if checks or auditing fail."""
+    """Authorize using configuration and audit the decision.
+
+    validated_config must be a snapshot returned by load_lab_config().
+    If checks or auditing fail, deny the request.
+    """
     try:
-        config = load_lab_config(config_path)
+        config = (
+            validated_config
+            if validated_config is not None
+            else load_lab_config(config_path)
+        )
 
         if not config["audit"]["enabled"]:
             return False
