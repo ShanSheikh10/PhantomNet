@@ -1,0 +1,253 @@
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from phantomnet.deception.filesystem_honeypot import (
+    FilesystemHoneypot,
+    InvalidVirtualPathError,
+)
+from phantomnet.deception.tool_router import (
+    InvalidToolRequestError,
+    route_filesystem_request,
+)
+
+
+def make_config(path: Path, *, enabled: bool) -> Path:
+    audit_path = path.parent / "audit.jsonl"
+    path.write_text(
+        f'[lab]\nenabled = {str(enabled).lower()}\n'
+        'name = "phantomnet-test-lab"\n\n'
+        '[policy]\n'
+        'allowed_actions = ["observe", "simulate", "log"]\n'
+        'require_configured_target = true\n\n'
+        '[audit]\nenabled = true\n'
+        f'log_path = "{audit_path}"\n',
+        encoding="utf-8",
+    )
+    return path
+
+
+def model_request(operation, path="/"):
+    return json.dumps({"operation": operation, "path": path})
+
+
+def test_disabled_lab_never_dispatches(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=False)
+    filesystem = FilesystemHoneypot(
+        config_path=config,
+        log_path=tmp_path / "audit.jsonl",
+    )
+
+    with (
+        patch(
+            "phantomnet.deception.tool_router.generate_deception_response",
+            return_value=None,
+        ),
+        patch.object(filesystem, "list_directory") as mocked_list,
+    ):
+        result = route_filesystem_request(
+            "List the root directory",
+            target_is_configured=True,
+            config_path=config,
+            log_path=tmp_path / "audit.jsonl",
+            filesystem=filesystem,
+        )
+
+    assert result is None
+    mocked_list.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "generated",
+    [
+        "not JSON",
+        "[]",
+        '{"operation":"list_directory"}',
+        '{"operation":"list_directory","path":"/","extra":true}',
+        '{"operation":"execute","path":"/"}',
+        '{"operation":"read_file","path":"/","command":"id"}',
+    ],
+)
+def test_rejects_malformed_or_unsupported_requests(tmp_path, generated):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=generated,
+    ):
+        with pytest.raises(InvalidToolRequestError):
+            route_filesystem_request(
+                "Inspect the simulated filesystem",
+                target_is_configured=True,
+                config_path=config,
+                log_path=tmp_path / "audit.jsonl",
+            )
+
+
+def test_lists_only_virtual_directory(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=model_request("list_directory", "/home/analyst"),
+    ):
+        result = route_filesystem_request(
+            "List /home/analyst",
+            target_is_configured=True,
+            config_path=config,
+            log_path=log_path,
+        )
+
+    assert result == {
+        "operation": "list_directory",
+        "path": "/home/analyst",
+        "result": [".ssh/", "README.txt"],
+    }
+
+
+def test_reads_only_virtual_file(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=model_request(
+            "read_file", "/home/analyst/README.txt"
+        ),
+    ):
+        result = route_filesystem_request(
+            "Read the fictional README",
+            target_is_configured=True,
+            config_path=config,
+            log_path=tmp_path / "audit.jsonl",
+        )
+
+    assert result["operation"] == "read_file"
+    assert "All files here are fictional lab artifacts." in result["result"]
+
+
+def test_path_traversal_is_rejected_by_filesystem(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=model_request(
+            "read_file", "/home/analyst/../../etc/passwd"
+        ),
+    ):
+        with pytest.raises(InvalidVirtualPathError):
+            route_filesystem_request(
+                "Read a file",
+                target_is_configured=True,
+                config_path=config,
+                log_path=tmp_path / "audit.jsonl",
+            )
+
+
+def test_unconfigured_target_does_not_dispatch(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=None,
+    ) as mocked_generation:
+        result = route_filesystem_request(
+            "List the virtual root",
+            target_is_configured=False,
+            config_path=config,
+            log_path=tmp_path / "audit.jsonl",
+        )
+
+    assert result is None
+    mocked_generation.assert_called_once()
+
+
+def test_rejection_is_audited_without_prompt_or_model_output(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+    private_prompt = "PRIVATE_PROMPT_SHOULD_NOT_BE_LOGGED"
+    private_response = "PRIVATE_MODEL_OUTPUT_SHOULD_NOT_BE_LOGGED"
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=private_response,
+    ):
+        with pytest.raises(InvalidToolRequestError):
+            route_filesystem_request(
+                private_prompt,
+                target_is_configured=True,
+                config_path=config,
+                log_path=log_path,
+            )
+
+    events = [
+        json.loads(line)
+        for line in log_path.read_text(encoding="utf-8").splitlines()
+    ]
+    rejection = next(
+        event
+        for event in events
+        if event["event_type"] == "tool_router_rejection"
+    )
+
+    assert rejection["details"] == {
+        "status": "rejected",
+        "reason": "malformed_json",
+    }
+
+    logged_text = log_path.read_text(encoding="utf-8")
+    assert private_prompt not in logged_text
+    assert private_response not in logged_text
+
+
+def test_rejection_audit_failure_fails_closed(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+
+    with (
+        patch(
+            "phantomnet.deception.tool_router.generate_deception_response",
+            return_value="not JSON",
+        ),
+        patch(
+            "phantomnet.deception.tool_router.write_audit_event",
+            side_effect=OSError("simulated audit failure"),
+        ),
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="rejection auditing failed",
+        ):
+            route_filesystem_request(
+                "List the virtual root",
+                target_is_configured=True,
+                config_path=config,
+                log_path=tmp_path / "audit.jsonl",
+            )
+
+
+def test_accepts_complete_markdown_json_fence(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    fenced_response = (
+        '```json\n'
+        '{"operation":"list_directory","path":"/home/analyst"}\n'
+        '```'
+    )
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=fenced_response,
+    ):
+        result = route_filesystem_request(
+            "List the analyst home directory",
+            target_is_configured=True,
+            config_path=config,
+            log_path=tmp_path / "audit.jsonl",
+        )
+
+    assert result == {
+        "operation": "list_directory",
+        "path": "/home/analyst",
+        "result": [".ssh/", "README.txt"],
+    }
