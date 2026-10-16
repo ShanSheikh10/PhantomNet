@@ -1,7 +1,6 @@
 """Strictly allowlisted routing for simulated filesystem interactions."""
 
 import json
-import re
 from pathlib import Path
 
 from phantomnet.core.audit import write_audit_event
