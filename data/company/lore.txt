@@ -1,0 +1,18 @@
+
+Company: Asterion Systems
+Industry: Enterprise software
+Headquarters: Bengaluru, India
+
+Departments:
+- Engineering
+- Finance
+- Human Resources
+- Security
+- Operations
+
+Rules:
+- All people, credentials, financial figures, and documents are fictional.
+- Employee IDs follow the format AST-1001, AST-1002, etc.
+- Finance documents use INR.
+- Department names must remain consistent.
+- Never generate real credentials or claim that generated data is real.
