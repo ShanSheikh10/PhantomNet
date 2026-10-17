@@ -251,3 +251,36 @@ def test_accepts_complete_markdown_json_fence(tmp_path):
         "path": "/home/analyst",
         "result": [".ssh/", "README.txt"],
     }
+
+
+def test_oversized_model_response_is_rejected_before_dispatch(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    oversized_response = "x" * 8193
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=oversized_response,
+    ):
+        with pytest.raises(
+            InvalidToolRequestError,
+            match="oversized model response",
+        ):
+            route_filesystem_request(
+                "List the virtual root",
+                target_is_configured=True,
+                config_path=config,
+                log_path=tmp_path / "audit.jsonl",
+            )
+
+    events = [
+        json.loads(line)
+        for line in (tmp_path / "audit.jsonl").read_text(
+            encoding="utf-8"
+        ).splitlines()
+    ]
+    assert any(
+        event["event_type"] == "tool_router_rejection"
+        and event["details"]["reason"]
+        == "invalid_or_oversized_model_response"
+        for event in events
+    )
