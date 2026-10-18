@@ -112,3 +112,37 @@ def test_unsupported_model_operation_is_rejected_and_audited(tmp_path):
         and event["details"]["reason"] == "unsupported_operation"
         for event in events
     )
+
+    
+def test_provider_failure_never_dispatches_filesystem(tmp_path):
+    from phantomnet.deception.llm_provider import LLMProviderError
+
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+
+    with (
+        patch(
+            "phantomnet.deception.service.generate_text",
+            side_effect=LLMProviderError("simulated Ollama failure"),
+        ),
+        patch(
+            "phantomnet.deception.tool_router.FilesystemHoneypot"
+        ) as mocked_filesystem,
+    ):
+        with pytest.raises(LLMProviderError, match="simulated Ollama failure"):
+            route_filesystem_request(
+                "List /home/analyst",
+                target_is_configured=True,
+                config_path=config,
+                log_path=log_path,
+            )
+
+    mocked_filesystem.assert_not_called()
+
+    events = read_events(log_path)
+    generation_events = [
+        event for event in events
+        if event["event_type"] == "llm_generation"
+    ]
+    assert generation_events[-1]["details"]["status"] == "failed"
+
