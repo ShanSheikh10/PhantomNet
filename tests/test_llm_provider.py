@@ -102,6 +102,16 @@ def test_generate_text_rejects_missing_or_invalid_text(payload):
             generate_text("Test prompt")
 
 
+@pytest.mark.parametrize("text", ["", "   ", "\n\t"])
+def test_generate_text_rejects_empty_or_whitespace_response(text):
+    with patch(
+        "phantomnet.deception.llm_provider.urlopen",
+        return_value=mock_response({"response": text}),
+    ):
+        with pytest.raises(LLMProviderError, match="empty generated text"):
+            generate_text("Test prompt")
+
+
 def test_generate_text_reports_http_error():
     from urllib.error import HTTPError
 

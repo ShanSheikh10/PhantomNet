@@ -73,4 +73,7 @@ def generate_text(
             "Ollama response is missing generated text"
         )
 
-    return result["response"].strip()
+    generated_text = result["response"].strip()
+    if not generated_text:
+        raise LLMProviderError("Ollama returned empty generated text")
+    return generated_text
