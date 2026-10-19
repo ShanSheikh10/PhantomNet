@@ -114,6 +114,37 @@ def test_unsupported_model_operation_is_rejected_and_audited(tmp_path):
     )
 
     
+
+def test_success_audit_failure_never_dispatches_filesystem(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+
+    with (
+        patch(
+            "phantomnet.deception.service.generate_text",
+            return_value=json.dumps({
+                "operation": "list_directory",
+                "path": "/home/analyst",
+            }),
+        ),
+        patch(
+            "phantomnet.deception.service.write_audit_event",
+            side_effect=OSError("simulated audit failure"),
+        ),
+        patch(
+            "phantomnet.deception.tool_router.FilesystemHoneypot"
+        ) as mocked_filesystem,
+    ):
+        with pytest.raises(RuntimeError, match="response withheld"):
+            route_filesystem_request(
+                "List /home/analyst",
+                target_is_configured=True,
+                config_path=config,
+                log_path=log_path,
+            )
+
+    mocked_filesystem.assert_not_called()
+
 def test_provider_failure_never_dispatches_filesystem(tmp_path):
     from phantomnet.deception.llm_provider import LLMProviderError
 

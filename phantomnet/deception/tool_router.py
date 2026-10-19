@@ -16,6 +16,20 @@ ALLOWED_OPERATIONS = frozenset({"list_directory", "read_file"})
 MAX_RESPONSE_LENGTH = 8192
 
 
+class _DuplicateJSONKeyError(ValueError):
+    """Raised when a JSON object contains a duplicate key."""
+
+
+def _unique_object_pairs(pairs):
+    """Build a JSON object while rejecting duplicate keys."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateJSONKeyError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
 class InvalidToolRequestError(ValueError):
     """The model returned a malformed or unsupported tool request."""
 
@@ -141,8 +155,11 @@ def route_filesystem_request(
         )
 
     try:
-        request = json.loads(normalized)
-    except (json.JSONDecodeError, TypeError):
+        request = json.loads(
+            normalized,
+            object_pairs_hook=_unique_object_pairs,
+        )
+    except (json.JSONDecodeError, TypeError, _DuplicateJSONKeyError):
         _reject(
             "malformed_json",
             "model response must be a JSON object",

@@ -86,6 +86,38 @@ def test_rejects_malformed_or_unsupported_requests(tmp_path, generated):
             )
 
 
+
+def test_rejects_duplicate_json_keys_and_audits_rejection(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+
+    duplicate_key_response = (
+        '{"operation":"execute",'
+        '"operation":"list_directory",'
+        '"path":"/home/analyst"}'
+    )
+
+    with patch(
+        "phantomnet.deception.service.generate_text",
+        return_value=duplicate_key_response,
+    ):
+        with pytest.raises(InvalidToolRequestError):
+            route_filesystem_request(
+                "List /home/analyst",
+                target_is_configured=True,
+                config_path=config,
+                log_path=log_path,
+            )
+
+    events = [
+        json.loads(line)
+        for line in log_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert any(
+        event["event_type"] == "tool_router_rejection"
+        for event in events
+    )
+
 def test_lists_only_virtual_directory(tmp_path):
     config = make_config(tmp_path / "lab.toml", enabled=True)
     log_path = tmp_path / "audit.jsonl"
