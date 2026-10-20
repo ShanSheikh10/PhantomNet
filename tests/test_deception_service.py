@@ -169,3 +169,35 @@ def test_successful_response_is_withheld_if_outcome_audit_fails(tmp_path):
             assert "withheld" in str(exc)
         else:
             raise AssertionError("Expected response to be withheld")
+
+
+def test_unexpected_provider_failure_is_audited(tmp_path):
+    config_path = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+
+    with patch(
+        "phantomnet.deception.service.generate_text",
+        side_effect=RuntimeError("unexpected provider failure"),
+    ):
+        try:
+            generate_deception_response(
+                "Generate a fictional banner",
+                target_is_configured=True,
+                config_path=config_path,
+                log_path=log_path,
+            )
+        except RuntimeError as exc:
+            assert str(exc) == "unexpected provider failure"
+        else:
+            raise AssertionError("Expected the original provider error")
+
+    events = [
+        json.loads(line)
+        for line in log_path.read_text(encoding="utf-8").splitlines()
+    ]
+    generation_events = [
+        event for event in events
+        if event["event_type"] == "llm_generation"
+    ]
+    assert generation_events
+    assert generation_events[-1]["details"]["status"] == "failed"

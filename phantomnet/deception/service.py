@@ -60,7 +60,7 @@ def generate_deception_response(
             base_url=base_url,
             timeout=timeout,
         )
-    except (LLMProviderError, ValueError) as exc:
+    except Exception as exc:
         try:
             write_audit_event(
                 "llm_generation",
