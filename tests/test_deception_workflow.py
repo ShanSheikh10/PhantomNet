@@ -177,3 +177,33 @@ def test_provider_failure_never_dispatches_filesystem(tmp_path):
     ]
     assert generation_events[-1]["details"]["status"] == "failed"
 
+
+def test_unexpected_provider_failure_never_dispatches_filesystem(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+
+    with (
+        patch(
+            "phantomnet.deception.service.generate_text",
+            side_effect=RuntimeError("unexpected Ollama failure"),
+        ),
+        patch(
+            "phantomnet.deception.tool_router.FilesystemHoneypot"
+        ) as mocked_filesystem,
+    ):
+        with pytest.raises(RuntimeError, match="unexpected Ollama failure"):
+            route_filesystem_request(
+                "List /home/analyst",
+                target_is_configured=True,
+                config_path=config,
+                log_path=log_path,
+            )
+
+    mocked_filesystem.assert_not_called()
+
+    events = read_events(log_path)
+    generation_events = [
+        event for event in events
+        if event["event_type"] == "llm_generation"
+    ]
+    assert generation_events[-1]["details"]["status"] == "failed"
