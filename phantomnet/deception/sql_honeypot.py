@@ -1,0 +1,189 @@
+"""Safe synthetic SQL honeypot backed exclusively by fictional in-memory data."""
+
+import re
+from pathlib import Path
+
+from phantomnet.core.audit import write_audit_event
+from phantomnet.core.config import DEFAULT_CONFIG, PROJECT_ROOT, load_lab_config
+from phantomnet.core.guard import check_and_audit
+
+
+MAX_QUERY_LENGTH = 2048
+MAX_RESULT_ROWS = 100
+
+# Fictional data only. No database driver or external database is used.
+TABLES = {
+    "employees": {
+        "columns": ("id", "name", "role", "department", "email"),
+        "rows": (
+            {"id": 101, "name": "Morgan Chen", "role": "Security Analyst",
+             "department": "Security", "email": "mchen@example.invalid"},
+            {"id": 102, "name": "Riley Patel", "role": "Platform Engineer",
+             "department": "Infrastructure", "email": "rpatel@example.invalid"},
+            {"id": 103, "name": "Avery Brooks", "role": "Incident Responder",
+             "department": "Security", "email": "abrooks@example.invalid"},
+        ),
+    },
+    "systems": {
+        "columns": ("id", "hostname", "environment", "status"),
+        "rows": (
+            {"id": 201, "hostname": "decoy-web-01", "environment": "staging",
+             "status": "healthy"},
+            {"id": 202, "hostname": "decoy-db-01", "environment": "lab",
+             "status": "monitored"},
+            {"id": 203, "hostname": "decoy-auth-01", "environment": "staging",
+             "status": "degraded"},
+        ),
+    },
+}
+
+
+class InvalidSQLQueryError(ValueError):
+    """The SQL statement is outside the honeypot's explicitly supported subset."""
+
+
+class SQLAuditError(RuntimeError):
+    """A SQL operation could not be safely recorded in the audit log."""
+
+
+_QUERY_PATTERN = re.compile(
+    r"\ASELECT\s+(?P<select>\*|[a-z_][a-z0-9_]*(?:\s*,\s*[a-z_][a-z0-9_]*)*)"
+    r"\s+FROM\s+(?P<table>[a-z_][a-z0-9_]*)"
+    r"(?:\s+WHERE\s+(?P<where_column>[a-z_][a-z0-9_]*)\s*=\s*"
+    r"(?P<where_value>'(?:[^']*)'|[0-9]+))?"
+    r"(?:\s+LIMIT\s+(?P<limit>[0-9]+))?\s*\Z",
+    re.IGNORECASE,
+)
+
+
+class SQLHoneypot:
+    """Run a small, read-only SQL subset against synthetic tables."""
+
+    def __init__(self, *, config_path=DEFAULT_CONFIG, log_path=None):
+        self.config_path = config_path
+        self.log_path = Path(log_path) if log_path is not None else None
+
+    def execute(self, query: str, *, target_is_configured: bool):
+        """Return synthetic rows, or None when lab authorization is denied."""
+        try:
+            config = load_lab_config(self.config_path)
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+
+        audit_path = (
+            self.log_path
+            if self.log_path is not None
+            else PROJECT_ROOT / config["audit"]["log_path"]
+        )
+
+        authorized = check_and_audit(
+            target_is_configured=target_is_configured,
+            action="observe",
+            config_path=self.config_path,
+            log_path=audit_path,
+            validated_config=config,
+        )
+        if not authorized:
+            return None
+
+        try:
+            result = self._run_query(query)
+        except InvalidSQLQueryError as exc:
+            self._record(
+                audit_path, "rejected",
+                self._safe_query_type(query), str(exc),
+            )
+            raise
+
+        self._record(audit_path, "succeeded", "select", None)
+        return result
+
+    @staticmethod
+    def _safe_query_type(query):
+        return "select" if isinstance(query, str) and query.lstrip().upper().startswith("SELECT") else "unsupported"
+
+    @staticmethod
+    def _run_query(query: str):
+        if not isinstance(query, str) or not query.strip():
+            raise InvalidSQLQueryError("query must be a non-empty string")
+        if len(query) > MAX_QUERY_LENGTH:
+            raise InvalidSQLQueryError("query exceeds maximum length")
+
+        statement = query.strip()
+        if statement.endswith(";"):
+            statement = statement[:-1].rstrip()
+
+        # No comments, statement chaining, or hidden SQL syntax.
+        if ";" in statement or "--" in statement or "/*" in statement or "*/" in statement:
+            raise InvalidSQLQueryError("comments and multiple statements are not supported")
+
+        match = _QUERY_PATTERN.fullmatch(statement)
+        if match is None:
+            raise InvalidSQLQueryError("unsupported SQL syntax; only constrained SELECT queries are allowed")
+
+        table_name = match.group("table").lower()
+        table = TABLES.get(table_name)
+        if table is None:
+            raise InvalidSQLQueryError("unknown synthetic table")
+
+        available_columns = table["columns"]
+        select_clause = match.group("select")
+        if select_clause == "*":
+            columns = list(available_columns)
+        else:
+            columns = [item.strip().lower() for item in select_clause.split(",")]
+            if len(columns) != len(set(columns)):
+                raise InvalidSQLQueryError("duplicate selected columns are not supported")
+            if any(column not in available_columns for column in columns):
+                raise InvalidSQLQueryError("unknown column")
+
+        where_column = match.group("where_column")
+        where_value = match.group("where_value")
+        if where_column is not None:
+            where_column = where_column.lower()
+            if where_column not in available_columns:
+                raise InvalidSQLQueryError("unknown filter column")
+            if where_value.startswith("'"):
+                expected = where_value[1:-1]
+            else:
+                expected = int(where_value)
+
+        limit_text = match.group("limit")
+        limit = min(int(limit_text), MAX_RESULT_ROWS) if limit_text else MAX_RESULT_ROWS
+
+        if limit == 0:
+            return {
+                "table": table_name,
+                "columns": columns,
+                "rows": [],
+                "row_count": 0,
+            }
+
+        rows = []
+        for row in table["rows"]:
+            if where_column is not None and row[where_column] != expected:
+                # Permit numeric-looking literals only for numeric fields;
+                # do not coerce arbitrary strings or user input into SQL.
+                continue
+            rows.append({column: row[column] for column in columns})
+            if len(rows) >= limit:
+                break
+
+        return {
+            "table": table_name,
+            "columns": columns,
+            "rows": rows,
+            "row_count": len(rows),
+        }
+
+    @staticmethod
+    def _record(audit_path, status, operation, reason):
+        details = {"operation": operation, "status": status}
+        if reason:
+            details["reason"] = reason[:256]
+        try:
+            write_audit_event("sql_honeypot", details, audit_path)
+        except (OSError, ValueError, TypeError) as exc:
+            raise SQLAuditError(
+                "SQL result withheld because its outcome could not be audited"
+            ) from exc
