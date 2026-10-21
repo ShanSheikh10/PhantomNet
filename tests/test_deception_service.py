@@ -201,3 +201,32 @@ def test_unexpected_provider_failure_is_audited(tmp_path):
     ]
     assert generation_events
     assert generation_events[-1]["details"]["status"] == "failed"
+
+
+def test_unexpected_provider_and_audit_failure_raise_clear_error(tmp_path):
+    config_path = make_config(tmp_path / "lab.toml", enabled=True)
+
+    with (
+        patch(
+            "phantomnet.deception.service.generate_text",
+            side_effect=RuntimeError("unexpected provider failure"),
+        ),
+        patch(
+            "phantomnet.deception.service.write_audit_event",
+            side_effect=OSError("simulated audit failure"),
+        ),
+    ):
+        try:
+            generate_deception_response(
+                "Generate a fictional banner",
+                target_is_configured=True,
+                config_path=config_path,
+                log_path=tmp_path / "audit.jsonl",
+            )
+        except RuntimeError as exc:
+            assert str(exc) == (
+                "LLM generation failed and its outcome could not be audited"
+            )
+            assert isinstance(exc.__cause__, OSError)
+        else:
+            raise AssertionError("Expected an audit-failure RuntimeError")

@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from phantomnet.deception.filesystem_honeypot import (
+    FilesystemAuditError,
     FilesystemHoneypot,
     InvalidVirtualPathError,
 )
@@ -316,3 +317,34 @@ def test_oversized_model_response_is_rejected_before_dispatch(tmp_path):
         == "invalid_or_oversized_model_response"
         for event in events
     )
+
+
+def test_filesystem_audit_failure_propagates_through_router(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+    filesystem = FilesystemHoneypot(
+        config_path=config,
+        log_path=log_path,
+    )
+
+    with (
+        patch(
+            "phantomnet.deception.tool_router.generate_deception_response",
+            return_value=model_request("list_directory", "/home/analyst"),
+        ),
+        patch(
+            "phantomnet.deception.filesystem_honeypot.write_audit_event",
+            side_effect=OSError("simulated filesystem audit failure"),
+        ),
+    ):
+        with pytest.raises(
+            FilesystemAuditError,
+            match="could not be audited",
+        ):
+            route_filesystem_request(
+                "List /home/analyst",
+                target_is_configured=True,
+                config_path=config,
+                log_path=log_path,
+                filesystem=filesystem,
+            )
