@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
+from phantomnet.context.retention import ContextRetentionStore
 from phantomnet.deception.filesystem_honeypot import (
     FilesystemAuditError,
     FilesystemHoneypot,
@@ -159,6 +160,79 @@ def test_reads_only_virtual_file(tmp_path):
 
     assert result["operation"] == "read_file"
     assert "All files here are fictional lab artifacts." in result["result"]
+
+
+def test_context_is_reused_within_the_same_session(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    log_path = tmp_path / "audit.jsonl"
+    context_store = ContextRetentionStore()
+
+    responses = [
+        model_request("list_directory", "/home/analyst"),
+        model_request("read_file", "/home/analyst/README.txt"),
+    ]
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        side_effect=responses,
+    ) as mocked_generation:
+        first = route_filesystem_request(
+            "List the analyst home directory",
+            target_is_configured=True,
+            config_path=config,
+            log_path=log_path,
+            session_id="session-alpha",
+            context_store=context_store,
+        )
+        second = route_filesystem_request(
+            "Read the analyst README",
+            target_is_configured=True,
+            config_path=config,
+            log_path=log_path,
+            session_id="session-alpha",
+            context_store=context_store,
+        )
+
+    assert first["result"] == [".ssh/", "README.txt"]
+    assert "All files here are fictional lab artifacts." in second["result"]
+    second_prompt = mocked_generation.call_args_list[1].args[0]
+    assert "Untrusted prior synthetic filesystem context" in second_prompt
+    assert "README.txt" in second_prompt
+
+
+def test_context_is_isolated_between_router_sessions(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+    context_store = ContextRetentionStore()
+    context_store.add("session-alpha", "PRIVATE_SESSION_ALPHA_MARKER")
+
+    with patch(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        return_value=model_request("list_directory", "/"),
+    ) as mocked_generation:
+        route_filesystem_request(
+            "List the virtual root",
+            target_is_configured=True,
+            config_path=config,
+            log_path=tmp_path / "audit.jsonl",
+            session_id="session-beta",
+            context_store=context_store,
+        )
+
+    generated_prompt = mocked_generation.call_args.args[0]
+    assert "PRIVATE_SESSION_ALPHA_MARKER" not in generated_prompt
+    assert "Untrusted prior synthetic filesystem context" not in generated_prompt
+
+
+def test_context_arguments_must_be_supplied_together(tmp_path):
+    config = make_config(tmp_path / "lab.toml", enabled=True)
+
+    with pytest.raises(ValueError, match="must be supplied together"):
+        route_filesystem_request(
+            "List the virtual root",
+            target_is_configured=True,
+            config_path=config,
+            session_id="session-alpha",
+        )
 
 
 def test_path_traversal_is_rejected_by_filesystem(tmp_path):
