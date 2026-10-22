@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from phantomnet.context.retention import ContextRetentionStore
+
 from phantomnet.deception.sql_honeypot import (
     InvalidSQLQueryError,
     SQLAuditError,
@@ -170,4 +172,74 @@ def test_audit_failure_on_rejection_fails_closed(honeypot, monkeypatch):
         service.execute(
             "DELETE FROM employees",
             target_is_configured=True,
+        )
+
+
+
+def test_sql_result_is_retained_in_session_context(honeypot):
+    service, _ = honeypot
+    store = ContextRetentionStore()
+
+    result = service.execute(
+        "SELECT hostname FROM systems",
+        target_is_configured=True,
+        session_id="sql-session-a",
+        context_store=store,
+    )
+
+    history = store.retrieve("sql-session-a", "synthetic hostname systems")
+    assert result["row_count"] > 0
+    assert history
+    assert '"operation": "sql_select"' in history[0]["content"]
+    assert "decoy-web-01" in history[0]["content"]
+
+
+def test_sql_context_is_isolated_between_sessions(honeypot):
+    service, _ = honeypot
+    store = ContextRetentionStore()
+
+    service.execute(
+        "SELECT hostname FROM systems WHERE id = 201",
+        target_is_configured=True,
+        session_id="sql-session-a",
+        context_store=store,
+    )
+    service.execute(
+        "SELECT hostname FROM systems WHERE id = 202",
+        target_is_configured=True,
+        session_id="sql-session-b",
+        context_store=store,
+    )
+
+    history_a = store.retrieve("sql-session-a", "hostname systems")
+    history_b = store.retrieve("sql-session-b", "hostname systems")
+
+    assert history_a and "decoy-web-01" in history_a[0]["content"]
+    assert all("decoy-db-01" not in item["content"] for item in history_a)
+    assert history_b and "decoy-db-01" in history_b[0]["content"]
+
+
+def test_sql_context_arguments_must_be_supplied_together(honeypot):
+    service, _ = honeypot
+    with pytest.raises(ValueError, match="must be supplied together"):
+        service.execute(
+            "SELECT hostname FROM systems",
+            target_is_configured=True,
+            session_id="sql-session-a",
+        )
+
+
+def test_sql_result_is_withheld_when_context_retention_fails(honeypot):
+    service, _ = honeypot
+
+    class FailingStore:
+        def add(self, session_id, content):
+            raise OSError("simulated context storage failure")
+
+    with pytest.raises(RuntimeError, match="context retention failed"):
+        service.execute(
+            "SELECT hostname FROM systems",
+            target_is_configured=True,
+            session_id="sql-session-a",
+            context_store=FailingStore(),
         )

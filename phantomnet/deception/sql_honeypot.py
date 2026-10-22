@@ -1,11 +1,13 @@
 """Safe synthetic SQL honeypot backed exclusively by fictional in-memory data."""
 
+import json
 import re
 from pathlib import Path
 
 from phantomnet.core.audit import write_audit_event
 from phantomnet.core.config import DEFAULT_CONFIG, PROJECT_ROOT, load_lab_config
 from phantomnet.core.guard import check_and_audit
+from phantomnet.context.retention import ContextRetentionStore
 
 
 MAX_QUERY_LENGTH = 2048
@@ -63,8 +65,18 @@ class SQLHoneypot:
         self.config_path = config_path
         self.log_path = Path(log_path) if log_path is not None else None
 
-    def execute(self, query: str, *, target_is_configured: bool):
+    def execute(
+        self,
+        query: str,
+        *,
+        target_is_configured: bool,
+        session_id: str | None = None,
+        context_store: ContextRetentionStore | None = None,
+    ):
         """Return synthetic rows, or None when lab authorization is denied."""
+        if (session_id is None) != (context_store is None):
+            raise ValueError("session_id and context_store must be supplied together")
+
         try:
             config = load_lab_config(self.config_path)
         except (OSError, ValueError, TypeError, KeyError):
@@ -96,6 +108,18 @@ class SQLHoneypot:
             raise
 
         self._record(audit_path, "succeeded", "select", None)
+        if context_store is not None:
+            snapshot = json.dumps(
+                {"operation": "sql_select", **result},
+                ensure_ascii=True,
+                sort_keys=True,
+            )
+            try:
+                context_store.add(session_id, snapshot)
+            except Exception as exc:
+                raise RuntimeError(
+                    "SQL result withheld because context retention failed"
+                ) from exc
         return result
 
     @staticmethod
