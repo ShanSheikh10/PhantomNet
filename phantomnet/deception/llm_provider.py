@@ -20,6 +20,7 @@ def generate_text(
     model: str = DEFAULT_MODEL,
     base_url: str = DEFAULT_BASE_URL,
     timeout: float = DEFAULT_TIMEOUT,
+    response_format: str | None = None,
 ) -> str:
     """Generate text through Ollama's local API.
 
@@ -37,11 +38,16 @@ def generate_text(
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         raise ValueError("timeout must be a positive number")
 
+    if response_format not in (None, "json"):
+        raise ValueError("response_format must be None or 'json'")
+
     payload = {
         "model": model,
         "prompt": prompt,
         "stream": False,
     }
+    if response_format is not None:
+        payload["format"] = response_format
 
     request = Request(
         url=f"{base_url.rstrip('/')}/api/generate",

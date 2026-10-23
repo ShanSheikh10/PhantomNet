@@ -24,6 +24,7 @@ def generate_deception_response(
     model: str = DEFAULT_MODEL,
     base_url: str = DEFAULT_BASE_URL,
     timeout: float = DEFAULT_TIMEOUT,
+    response_format: str | None = None,
 ) -> str | None:
     """Generate text only after authorization and audit the outcome.
 
@@ -54,12 +55,14 @@ def generate_deception_response(
         return None
 
     try:
-        response = generate_text(
-            prompt,
-            model=model,
-            base_url=base_url,
-            timeout=timeout,
-        )
+        provider_options = {
+            "model": model,
+            "base_url": base_url,
+            "timeout": timeout,
+        }
+        if response_format is not None:
+            provider_options["response_format"] = response_format
+        response = generate_text(prompt, **provider_options)
     except Exception as exc:
         try:
             write_audit_event(
