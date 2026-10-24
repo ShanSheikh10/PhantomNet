@@ -53,6 +53,17 @@ def test_expired_context_is_removed_by_cleanup(store):
     assert service.retrieve("session-a", "employee directory") == []
 
 
+
+@pytest.mark.parametrize("invalid_time", [float("nan"), float("inf"), float("-inf")])
+def test_cleanup_rejects_non_finite_clock(store, invalid_time):
+    service, clock = store
+    service.add("session-a", "fictional employee directory")
+    clock.now = invalid_time
+
+    with pytest.raises(ContextRetentionError, match="finite timestamp"):
+        service.cleanup()
+
+
 def test_sessions_cannot_retrieve_each_others_context(store):
     service, _ = store
     service.add("session-a", "private decoy system alpha")

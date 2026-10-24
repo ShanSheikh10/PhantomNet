@@ -95,17 +95,27 @@ class ContextRetentionStore:
             self._collection.delete(ids=expired_ids)
         return len(expired_ids)
 
+    def _current_time(self) -> float:
+        """Return a validated timestamp from the injected clock."""
+        try:
+            now = float(self._clock())
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ContextRetentionError(
+                "clock must return a finite timestamp"
+            ) from exc
+        if not math.isfinite(now):
+            raise ContextRetentionError("clock must return a finite timestamp")
+        return now
+
     def cleanup(self) -> int:
         """Delete expired entries and return the number removed."""
-        return self._purge_expired(float(self._clock()))
+        return self._purge_expired(self._current_time())
 
     def add(self, session_id: str, content: str) -> str:
         """Add synthetic context; returns its opaque record ID."""
         self._validate_session(session_id)
         self._validate_content(content, maximum=MAX_CONTENT_LENGTH, field="content")
-        now = float(self._clock())
-        if not math.isfinite(now):
-            raise ContextRetentionError("clock must return a finite timestamp")
+        now = self._current_time()
 
         self._purge_expired(now)
         records = self._collection.get(include=["metadatas"])
@@ -139,9 +149,7 @@ class ContextRetentionStore:
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
             raise ContextRetentionError("limit must be a positive integer")
 
-        now = float(self._clock())
-        if not math.isfinite(now):
-            raise ContextRetentionError("clock must return a finite timestamp")
+        now = self._current_time()
         self._purge_expired(now)
 
         session_records = self._collection.get(
