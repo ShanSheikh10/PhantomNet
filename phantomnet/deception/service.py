@@ -25,6 +25,7 @@ def generate_deception_response(
     base_url: str = DEFAULT_BASE_URL,
     timeout: float = DEFAULT_TIMEOUT,
     response_format: str | None = None,
+    num_predict: int | None = None,
 ) -> str | None:
     """Generate text only after authorization and audit the outcome.
 
@@ -62,6 +63,8 @@ def generate_deception_response(
         }
         if response_format is not None:
             provider_options["response_format"] = response_format
+        if num_predict is not None:
+            provider_options["num_predict"] = num_predict
         response = generate_text(prompt, **provider_options)
     except Exception as exc:
         try:

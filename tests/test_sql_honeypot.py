@@ -6,6 +6,8 @@ import pytest
 
 from phantomnet.context.retention import ContextRetentionStore
 
+from phantomnet.deception.tool_router import route_filesystem_request
+
 from phantomnet.deception.sql_honeypot import (
     InvalidSQLQueryError,
     SQLAuditError,
@@ -243,3 +245,39 @@ def test_sql_result_is_withheld_when_context_retention_fails(honeypot):
             session_id="sql-session-a",
             context_store=FailingStore(),
         )
+
+
+def test_context_continues_from_sql_into_filesystem(honeypot, monkeypatch):
+    service, audit = honeypot
+    store = ContextRetentionStore()
+    generated_prompts = []
+
+    service.execute(
+        "SELECT hostname FROM systems WHERE id = 201",
+        target_is_configured=True,
+        session_id="shared-session",
+        context_store=store,
+    )
+
+    def fake_generation(prompt, *args, **kwargs):
+        generated_prompts.append(prompt)
+        return '{"operation":"list_directory","path":"/"}'
+
+    monkeypatch.setattr(
+        "phantomnet.deception.tool_router.generate_deception_response",
+        fake_generation,
+    )
+
+    result = route_filesystem_request(
+        "List the systems hostnames",
+        target_is_configured=True,
+        config_path=service.config_path,
+        log_path=audit,
+        session_id="shared-session",
+        context_store=store,
+    )
+
+    assert result is not None
+    assert generated_prompts
+    assert "Untrusted prior synthetic filesystem context" in generated_prompts[0]
+    assert "decoy-web-01" in generated_prompts[0]

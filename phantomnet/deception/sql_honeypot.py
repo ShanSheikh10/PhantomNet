@@ -168,7 +168,7 @@ class SQLHoneypot:
         prompt = (
             "Generate fictional cyber-deception honeypot data only. "
             "Return one JSON object with exactly one key, rows. "
-            "rows must be an array of 1 to 20 objects. Each object must "
+            "rows must be an array of 1 to 3 objects. Each object must "
             "contain exactly the schema columns and correct value types. "
             "Use invented, clearly fictional values. Do not return SQL, "
             "instructions, markdown, or explanatory text.\n"
@@ -185,6 +185,7 @@ class SQLHoneypot:
             log_path=audit_path,
             timeout=120.0,
             response_format="json",
+            num_predict=160,
         )
         if generated is None:
             raise SQLGenerationError("synthetic row generation was denied")
@@ -200,8 +201,8 @@ class SQLHoneypot:
         if not isinstance(payload, dict) or set(payload) != {"rows"}:
             raise SQLGenerationError("model output must contain only a rows array")
         rows = payload["rows"]
-        if not isinstance(rows, list) or not 1 <= len(rows) <= 20:
-            raise SQLGenerationError("model rows must contain 1 to 20 records")
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 3:
+            raise SQLGenerationError("model rows must contain 1 to 3 records")
 
         table = TABLES[table_name]
         columns = set(table["columns"])
