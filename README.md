@@ -23,11 +23,16 @@ Implemented and covered by automated tests:
 - Allowlisted filesystem operations: `list_directory` and `read_file`.
 - Validation and deterministic detection of synthetic network events.
 - Network detection alerts and summary audit records.
+- Dynamic SQL honeypot with constrained, validated synthetic query results.
+- Session-isolated context retention with TTL cleanup and bounded storage.
+- Audit-failure handling and regression tests across deception components.
 - End-to-end tests for authorization, disabled-lab behavior, and rejection of
   unsupported model operations.
 
-**Validation checkpoint:** 122 automated tests passed at the last recorded
-checkpoint. Run the test suite again to verify the current state.
+**Validation checkpoint:** 199 automated tests passed at commit `7149826`
+(24 October 2026). The suite includes filesystem deception, dynamic SQL
+generation, session-isolated context retention, audit-failure handling, and
+synthetic network-event detection. Re-run `pytest -q` after subsequent changes.
 
 This is an evolving research prototype, not a production-ready security
 product.
@@ -49,6 +54,32 @@ product.
             |
             v
     Alert and summary audit records
+
+### Dynamic SQL Honeypot
+
+    SQL request
+        |
+        v
+    Query validation and safety checks
+        |
+        v
+    Constrained local LLM generation
+        |
+        v
+    Synthetic row validation and result limits
+        |
+        v
+    Simulated SQL result and audit events
+
+The SQL honeypot generates bounded synthetic results; it is not a connection to
+a real production database.
+
+### Session Context Retention
+
+Context is stored in an ephemeral ChromaDB collection with session-isolated
+retrieval, a configurable time-to-live, and bounded entry and content sizes.
+The current implementation uses deterministic local feature-hash embeddings.
+It is intended for controlled demonstrations, not durable production memory.
 
 ### LLM-Assisted Deception Workflow
 
@@ -77,6 +108,7 @@ product.
 - Python 3.12 or newer
 - pytest for automated testing
 - Ollama for optional local model inference
+- ChromaDB as an optional dependency for context retention (`.[context]`)
 - TOML for configuration
 - JSON Lines for audit records
 
@@ -158,6 +190,7 @@ need and appropriate safeguards.
 - The deceptive filesystem is in-memory; a FUSE-mounted filesystem is not
   implemented.
 - Network detection uses supplied synthetic events, not live traffic.
+- Host-level `iptables`/eBPF routing into a generative sandbox is not implemented.
 - A registered command-line interface and continuously running API service
   are not currently implemented.
 - Real model inference requires a compatible local Ollama service and model.
