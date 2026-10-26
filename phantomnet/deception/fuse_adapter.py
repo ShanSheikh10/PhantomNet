@@ -1,0 +1,130 @@
+"""Optional, read-only FUSE adapter for PhantomNet's fictional filesystem.
+
+Importing this module does not require fusepy. Mounting is explicit and must
+only be performed inside an authorized, isolated lab.
+"""
+
+import errno
+import os
+import stat
+import time
+
+from phantomnet.deception.filesystem_honeypot import DIRECTORIES, FILES
+
+
+class PhantomNetFuseOperations:
+    """Expose only the existing in-memory decoy tree through FUSE callbacks."""
+
+    def __init__(self, honeypot, *, target_is_configured):
+        if not isinstance(target_is_configured, bool):
+            raise ValueError("target_is_configured must be a boolean")
+        self.honeypot = honeypot
+        self.target_is_configured = target_is_configured
+
+    @staticmethod
+    def _error(error_number):
+        try:
+            from fuse import FuseOSError
+        except ImportError:
+            raise OSError(error_number, os.strerror(error_number))
+        raise FuseOSError(error_number)
+
+    def getattr(self, path, fh=None):
+        if path in DIRECTORIES:
+            mode = stat.S_IFDIR | 0o555
+            size = 0
+            links = 2
+        elif path in FILES:
+            mode = stat.S_IFREG | 0o444
+            content = FILES[path]
+            size = len(content.encode("utf-8") if isinstance(content, str) else content)
+            links = 1
+        else:
+            self._error(errno.ENOENT)
+
+        now = time.time()
+        return {
+            "st_mode": mode,
+            "st_nlink": links,
+            "st_size": size,
+            "st_ctime": now,
+            "st_mtime": now,
+            "st_atime": now,
+            "st_uid": os.getuid(),
+            "st_gid": os.getgid(),
+        }
+
+    def readdir(self, path, fh):
+        if path not in DIRECTORIES:
+            self._error(errno.ENOENT)
+
+        entries = self.honeypot.list_directory(
+            path,
+            target_is_configured=self.target_is_configured,
+        )
+        if entries is None:
+            self._error(errno.EACCES)
+        if not isinstance(entries, (list, tuple)) or any(
+            not isinstance(entry, str) or "/" in entry or entry in {".", ".."}
+            for entry in entries
+        ):
+            self._error(errno.EIO)
+
+        return [".", "..", *entries]
+
+    def open(self, path, flags):
+        if path not in FILES:
+            self._error(errno.ENOENT)
+        if flags & os.O_ACCMODE != os.O_RDONLY:
+            self._error(errno.EROFS)
+        return 0
+
+    def read(self, path, size, offset, fh):
+        if path not in FILES:
+            self._error(errno.ENOENT)
+        if size < 0 or offset < 0:
+            self._error(errno.EINVAL)
+
+        content = self.honeypot.read_file(
+            path,
+            target_is_configured=self.target_is_configured,
+        )
+        if content is None:
+            self._error(errno.EACCES)
+        if isinstance(content, str):
+            content = content.encode("utf-8")
+        if not isinstance(content, bytes):
+            self._error(errno.EIO)
+
+        return content[offset:offset + size]
+
+
+def mount_virtual_filesystem(
+    honeypot,
+    mountpoint,
+    *,
+    target_is_configured,
+    foreground=True,
+):
+    """Mount explicitly using fusepy in read-only mode."""
+    try:
+        from fuse import FUSE
+    except ImportError as exc:
+        raise RuntimeError(
+            "FUSE support is optional; install PhantomNet with the fuse extra"
+        ) from exc
+
+    if not os.path.isdir(mountpoint):
+        raise ValueError("mountpoint must be an existing directory")
+
+    operations = PhantomNetFuseOperations(
+        honeypot,
+        target_is_configured=target_is_configured,
+    )
+    return FUSE(
+        operations,
+        mountpoint,
+        foreground=foreground,
+        ro=True,
+        nothreads=True,
+    )

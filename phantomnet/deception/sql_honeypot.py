@@ -1,8 +1,8 @@
 """Safe synthetic SQL honeypot backed exclusively by fictional in-memory data."""
 
 import json
-import json
 import re
+import time
 from pathlib import Path
 
 from phantomnet.core.audit import write_audit_event
@@ -14,6 +14,7 @@ from phantomnet.context.retention import ContextRetentionStore
 
 MAX_QUERY_LENGTH = 2048
 MAX_RESULT_ROWS = 100
+GENERATED_ROWS_CACHE_TTL_SECONDS = 30.0
 
 # Fictional data only. No database driver or external database is used.
 TABLES = {
@@ -75,6 +76,7 @@ class SQLHoneypot:
         self.config_path = config_path
         self.log_path = Path(log_path) if log_path is not None else None
         self.dynamic_rows = dynamic_rows
+        self._generated_rows_cache = {}
 
     def execute(
         self,
@@ -157,6 +159,44 @@ class SQLHoneypot:
         return "select" if isinstance(query, str) and query.lstrip().upper().startswith("SELECT") else "unsupported"
 
     def _generate_rows(
+        self, table_name, *, target_is_configured, audit_path
+    ):
+        """Return validated fictional rows, reusing a short-lived local cache."""
+        now = time.monotonic()
+        cached = self._generated_rows_cache.get(table_name)
+
+        if cached is not None:
+            created_at, cached_rows = cached
+            if now - created_at < GENERATED_ROWS_CACHE_TTL_SECONDS:
+                # A cache hit is still an auditable operation. Fail closed if
+                # the hit cannot be recorded.
+                try:
+                    write_audit_event(
+                        "sql_generation_cache",
+                        {"table": table_name, "status": "hit"},
+                        audit_path,
+                    )
+                except (OSError, ValueError, TypeError) as exc:
+                    raise SQLAuditError(
+                        "SQL result withheld because cache use could not be audited"
+                    ) from exc
+                return [dict(row) for row in cached_rows]
+
+            self._generated_rows_cache.pop(table_name, None)
+
+        rows = self._generate_rows_uncached(
+            table_name,
+            target_is_configured=target_is_configured,
+            audit_path=audit_path,
+        )
+        # Cache only rows that passed the existing strict validator.
+        self._generated_rows_cache[table_name] = (
+            time.monotonic(),
+            tuple(dict(row) for row in rows),
+        )
+        return [dict(row) for row in rows]
+
+    def _generate_rows_uncached(
         self, table_name, *, target_is_configured, audit_path
     ):
         table = TABLES[table_name]

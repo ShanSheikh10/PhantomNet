@@ -12,6 +12,7 @@ dependencies = []
 [project.optional-dependencies]
 test = ["pytest>=8"]
 context = ["chromadb==1.5.9"]
+fuse = ["fusepy==3.0.1"]
 
 [tool.setuptools.packages.find]
 include = ["phantomnet*"]
