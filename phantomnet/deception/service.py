@@ -1,6 +1,9 @@
 """Safety-gated orchestration for PhantomNet's deception layer."""
 
 from pathlib import Path
+import time
+
+from phantomnet.core.telemetry import try_increment, try_observe_duration
 
 from phantomnet.core.audit import write_audit_event
 from phantomnet.core.config import DEFAULT_CONFIG, PROJECT_ROOT, load_lab_config
@@ -55,6 +58,7 @@ def generate_deception_response(
     if not authorized:
         return None
 
+    generation_started = time.monotonic()
     try:
         provider_options = {
             "model": model,
@@ -67,6 +71,11 @@ def generate_deception_response(
             provider_options["num_predict"] = num_predict
         response = generate_text(prompt, **provider_options)
     except Exception as exc:
+        try_increment("llm_generation_failed")
+        try_observe_duration(
+            "llm_generation_duration_seconds",
+            time.monotonic() - generation_started,
+        )
         try:
             write_audit_event(
                 "llm_generation",
@@ -90,4 +99,9 @@ def generate_deception_response(
             "LLM response withheld because its outcome could not be audited"
         ) from exc
 
+    try_increment("llm_generation_succeeded")
+    try_observe_duration(
+        "llm_generation_duration_seconds",
+        time.monotonic() - generation_started,
+    )
     return response

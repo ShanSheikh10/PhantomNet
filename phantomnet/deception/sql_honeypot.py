@@ -8,6 +8,7 @@ from pathlib import Path
 from phantomnet.core.audit import write_audit_event
 from phantomnet.core.config import DEFAULT_CONFIG, PROJECT_ROOT, load_lab_config
 from phantomnet.core.guard import check_and_audit
+from phantomnet.core.telemetry import try_increment
 from phantomnet.deception.service import generate_deception_response
 from phantomnet.context.retention import ContextRetentionStore
 
@@ -180,10 +181,12 @@ class SQLHoneypot:
                     raise SQLAuditError(
                         "SQL result withheld because cache use could not be audited"
                     ) from exc
+                try_increment("sql_cache_hit")
                 return [dict(row) for row in cached_rows]
 
             self._generated_rows_cache.pop(table_name, None)
 
+        try_increment("sql_cache_miss")
         rows = self._generate_rows_uncached(
             table_name,
             target_is_configured=target_is_configured,

@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from phantomnet.core.audit import write_audit_event
+import time
+
+from phantomnet.core.telemetry import try_increment, try_observe_duration
 from phantomnet.network.detector import detect_repeated_connections
 
 
@@ -25,6 +28,7 @@ def simulate_sandbox_routing(
     Audit errors propagate to the caller; decisions are never returned as
     successful when their audit writes fail.
     """
+    routing_started = time.monotonic()
     event_batch = list(events)
     alerts = detect_repeated_connections(
         event_batch,
@@ -63,5 +67,11 @@ def simulate_sandbox_routing(
             "sandbox_candidates": len(decisions),
         },
         log_path,
+    )
+    try_increment("network_routing_runs")
+    try_increment("network_routing_candidates", len(decisions))
+    try_observe_duration(
+        "network_routing_duration_seconds",
+        time.monotonic() - routing_started,
     )
     return decisions
