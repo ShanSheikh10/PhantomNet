@@ -94,3 +94,24 @@ def test_authorization_denial_withholds_directory_and_file_content():
 def test_target_configuration_must_be_boolean():
     with pytest.raises(ValueError, match="must be a boolean"):
         PhantomNetFuseOperations(FakeHoneypot(), target_is_configured=1)
+
+
+def test_callable_dispatch_invokes_supported_fuse_callbacks():
+    operations, fake = make_operations()
+    file_path = next(iter(FILES))
+
+    attributes = operations("getattr", file_path, None)
+    assert stat.S_ISREG(attributes["st_mode"])
+
+    content = operations("read", file_path, 5, 2, 0)
+    assert content == b"ction"
+    assert fake.read_calls == [(file_path, True)]
+
+
+def test_callable_dispatch_rejects_unknown_callbacks():
+    operations, _ = make_operations()
+
+    with pytest.raises(OSError) as error:
+        operations("unknown_callback", "/")
+
+    assert error.value.errno == errno.ENOSYS

@@ -21,6 +21,13 @@ class PhantomNetFuseOperations:
         self.honeypot = honeypot
         self.target_is_configured = target_is_configured
 
+    def __call__(self, operation, *args):
+        """Dispatch callbacks using the interface required by fusepy."""
+        callbacks = {"getattr", "readdir", "open", "read"}
+        if operation not in callbacks:
+            self._error(errno.ENOSYS)
+        return getattr(self, operation)(*args)
+
     @staticmethod
     def _error(error_number):
         try:
