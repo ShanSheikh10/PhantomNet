@@ -1,4 +1,3 @@
-
 import json
 import re
 import time
@@ -6,33 +5,12 @@ import urllib.request
 from pathlib import Path
 
 MODEL = "llama3.2:3b"
+OLLAMA_URL = "http://localhost:11434/api/generate"
 LORE_PATH = Path(__file__).resolve().parents[2] / "data" / "company" / "lore.txt"
-ALLOWED_EXTENSIONS = {".txt", ".pdf", ".docx", ".xlsx", ".csv"}
+ALLOWED_EXTENSIONS = {".txt", ".log", ".csv", ".md", ".conf", ".ini", ".json", ".yaml", ".yml"}
 
 
-def generate_directory(path: str) -> list[str]:
-    start_time = time.perf_counter()
-
-    # Sanitize path: allow only letters, digits, /, _, -, . and limit to 100 chars
-    sanitized_path = re.sub(r"[^a-zA-Z0-9/_\-.]", "", path)[:100]
-
-    lore = LORE_PATH.read_text(encoding="utf-8")
-
-    prompt = f"""
-You generate synthetic directory listings for a fake company.
-
-Company context:
-{lore}
-
-Requested directory: {sanitized_path}
-
-Return ONLY a JSON object in the format: {{"files": [...]}}.
-Use harmless fictional document names.
-Do not include absolute paths, traversal sequences,
-executables, or real credentials.
-Return at most 8 filenames.
-"""
-
+def _ask_ollama(prompt: str, timeout: int = 45) -> str:
     payload = json.dumps({
         "model": MODEL,
         "prompt": prompt,
@@ -40,50 +18,92 @@ Return at most 8 filenames.
         "format": "json",
         "options": {"temperature": 0.2}
     }).encode("utf-8")
-
     request = urllib.request.Request(
-        "http://localhost:11434/api/generate",
-        data=payload,
+        OLLAMA_URL, data=payload,
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-
-    with urllib.request.urlopen(request, timeout=60) as response:
-        response_data = json.loads(response.read().decode("utf-8"))
-
-    if isinstance(response_data, dict) and "response" in response_data and isinstance(response_data["response"], str):
-        result = json.loads(response_data["response"])
-    else:
-        result = response_data
-
-    filenames = result["files"]
-
-    if not isinstance(filenames, list):
-        raise ValueError("Expected a JSON array in result['files']")
-
-    safe_names = []
-    seen = set()
-    for name in filenames:
-        if (
-            isinstance(name, str)
-            and name not in {"", ".", ".."}
-            and "/" not in name
-            and "\\" not in name
-            and len(name) <= 100
-            and Path(name).suffix.lower() in ALLOWED_EXTENSIONS
-            and name not in seen
-        ):
-            seen.add(name)
-            safe_names.append(name)
-            if len(safe_names) == 8:
-                break
-
-    duration = time.perf_counter() - start_time
-    print(f"Call took {duration:.4f}s")
-
-    return safe_names
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    return data["response"]
 
 
-if __name__ == "__main__":
-    print(generate_directory("/Finance"))
+def _company_lore() -> str:
+    return LORE_PATH.read_text(encoding="utf-8")
 
+
+def _safe_component(name: str) -> bool:
+    return (
+        isinstance(name, str) and 0 < len(name) <= 100
+        and name not in {".", ".."}
+        and "/" not in name and "\\" not in name
+        and not any(ord(c) < 32 for c in name)
+    )
+
+
+def generate_directory(path: str) -> list[str]:
+    started = time.perf_counter()
+    safe_path = _normalize_virtual_path(path)
+    prompt = f"""
+You generate synthetic directory listings for a fictional company.
+Company lore:
+{_company_lore()}
+
+Directory: {safe_path}
+Return only JSON in this shape: {{"files":["name.txt"]}}.
+Generate at most 8 believable filenames. Use harmless synthetic documents only.
+Allowed extensions: {", ".join(sorted(ALLOWED_EXTENSIONS))}.
+Never include paths, executable files, credentials, or real personal data.
+"""
+    result = json.loads(_ask_ollama(prompt))
+    names = result.get("files", [])
+    if not isinstance(names, list):
+        raise ValueError("Model did not return a files list")
+    clean, seen = [], set()
+    for name in names:
+        if not _safe_component(name):
+            continue
+        if Path(name).suffix.lower() not in ALLOWED_EXTENSIONS or name in seen:
+            continue
+        seen.add(name)
+        clean.append(name)
+        if len(clean) == 8:
+            break
+    print(f"[PhantomNet] directory generation: {time.perf_counter() - started:.2f}s")
+    return clean
+
+
+def generate_file_content(path: str) -> str:
+    """Generate fictional text content for a requested file; never writes to the host filesystem."""
+    safe_path = _normalize_virtual_path(path)
+    filename = safe_path.rsplit("/", 1)[-1]
+    if not _safe_component(filename) or Path(filename).suffix.lower() not in ALLOWED_EXTENSIONS:
+        raise ValueError("Unsupported virtual file")
+    prompt = f"""
+You generate a fictional corporate document for a cybersecurity honeypot.
+Company lore:
+{_company_lore()}
+
+Requested virtual file: {safe_path}
+Generate realistic but entirely synthetic text content, maximum 1000 words.
+Keep names, department names, and IDs consistent with the lore.
+Do not include real credentials, usable secrets, malware, executable code,
+instructions for intrusion, or actual personal data.
+Return JSON only in this shape: {{"content":"document text here"}}.
+"""
+    result = json.loads(_ask_ollama(prompt))
+    content = result.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Model returned empty file content")
+    return content[:12000]
+
+
+def _normalize_virtual_path(path: str) -> str:
+    # Reject traversal instead of silently cleaning it.
+    raw_parts = path.replace("\\", "/").split("/")
+    if any(part == ".." for part in raw_parts):
+        raise ValueError("Path traversal is not allowed")
+    parts = [p for p in raw_parts if p not in ("", ".")]
+    if any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", p) for p in parts):
+        raise ValueError("Invalid virtual path")
+    return "/" + "/".join(parts)
