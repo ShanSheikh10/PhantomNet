@@ -11,6 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+dashboard = ["fastapi>=0.115", "uvicorn>=0.30"]
 context = ["chromadb==1.5.9"]
 fuse = ["fusepy==3.0.1"]
 

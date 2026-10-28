@@ -24,3 +24,10 @@ def write_audit_event(
 
     with path.open("a", encoding="utf-8") as log_file:
         log_file.write(json.dumps(event, sort_keys=True) + "\n")
+
+    # Dashboard publication is best-effort: it must never change audit behavior.
+    try:
+        from phantomnet.core.event_stream import publish_audit_event
+        publish_audit_event(event)
+    except Exception:
+        pass
