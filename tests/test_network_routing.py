@@ -86,3 +86,33 @@ def test_audit_failure_prevents_successful_return(monkeypatch):
             threshold=2,
             window_seconds=60,
         )
+
+
+def test_routing_records_run_candidate_and_duration_telemetry(monkeypatch):
+    increments = []
+    durations = []
+
+    monkeypatch.setattr(routing, "write_audit_event", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        routing,
+        "try_increment",
+        lambda metric, amount=1: increments.append((metric, amount)),
+    )
+    monkeypatch.setattr(
+        routing,
+        "try_observe_duration",
+        lambda metric, seconds: durations.append((metric, seconds)),
+    )
+
+    decisions = routing.simulate_sandbox_routing(
+        sample_events(),
+        threshold=2,
+        window_seconds=60,
+    )
+
+    assert len(decisions) == 1
+    assert ("network_routing_runs", 1) in increments
+    assert ("network_routing_candidates", 1) in increments
+    assert len(durations) == 1
+    assert durations[0][0] == "network_routing_duration_seconds"
+    assert durations[0][1] >= 0

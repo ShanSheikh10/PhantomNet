@@ -124,3 +124,45 @@ def test_invalid_threshold_does_not_write_audit_records(tmp_path):
         )
 
     assert not log_path.exists()
+
+
+
+def test_integrated_workflow_normalizes_detects_and_routes(tmp_path):
+    from phantomnet.network.monitor import process_and_route_network_events
+
+    log_path = tmp_path / "integrated-audit.jsonl"
+    events = [make_event(second) for second in range(5)]
+
+    result = process_and_route_network_events(
+        events,
+        threshold=5,
+        window_seconds=60,
+        log_path=log_path,
+    )
+
+    records = read_audit_records(log_path)
+    event_types = [record["event_type"] for record in records]
+
+    assert result["events_processed"] == 5
+    assert len(result["alerts"]) == 1
+    assert len(result["routing_decisions"]) == 1
+    assert result["routing_decisions"][0]["mode"] == "simulation_only"
+    assert result["mode"] == "simulation_only"
+    assert event_types.count("network_detection_alert") == 1
+    assert event_types.count("network_detection_run") == 1
+    assert event_types.count("sandbox_routing_decision") == 1
+    assert event_types.count("sandbox_routing_run") == 1
+    assert all(record["event_type"] != "network_detection_alert"
+               or record["timestamp"] for record in records)
+
+
+def test_integrated_workflow_rejects_invalid_batch_before_audit(tmp_path):
+    from phantomnet.network.monitor import process_and_route_network_events
+
+    log_path = tmp_path / "invalid-integrated-audit.jsonl"
+    events = [make_event(1), {"event_type": "connection_attempt"}]
+
+    with pytest.raises(ValueError):
+        process_and_route_network_events(events, log_path=log_path)
+
+    assert not log_path.exists()
