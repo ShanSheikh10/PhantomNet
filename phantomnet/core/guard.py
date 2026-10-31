@@ -13,6 +13,7 @@ def check_and_audit(
     config_path: str | Path = DEFAULT_CONFIG,
     log_path: str | Path | None = None,
     validated_config: dict[str, Any] | None = None,
+    raise_on_audit_failure: bool = False,
 ) -> bool:
     """Authorize using configuration and audit the decision.
 
@@ -63,5 +64,7 @@ def check_and_audit(
         )
         return allowed
 
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        if raise_on_audit_failure:
+            raise RuntimeError("Safety decision could not be audited") from exc
         return False

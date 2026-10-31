@@ -70,3 +70,62 @@ def test_websocket_streams_redacted_events():
         assert event["summary"] == "Synthetic SQL honeypot operation"
         assert "query" not in event
         assert "confidential_column" not in str(event)
+
+def make_disabled_lab_config(tmp_path):
+    config_path = tmp_path / "lab.toml"
+    config_path.write_text(
+        '[lab]\nenabled = false\nname = "dashboard-test"\n'
+        '[policy]\nallowed_actions = ["observe", "simulate", "log"]\n'
+        'require_configured_target = true\n'
+        '[audit]\nenabled = true\nlog_path = "audit.jsonl"\n',
+        encoding="utf-8",
+    )
+    return config_path
+
+
+def test_safety_denial_demo_records_audited_denial(tmp_path, monkeypatch):
+    import json
+    import phantomnet.api.dashboard as dashboard
+    import phantomnet.core.guard as guard
+
+    config_path = make_disabled_lab_config(tmp_path)
+    monkeypatch.setattr(dashboard, "DEFAULT_CONFIG", config_path)
+    monkeypatch.setattr(guard, "PROJECT_ROOT", tmp_path)
+
+    response = TestClient(
+        app,
+        client=("127.0.0.1", 50000),
+    ).post("/api/demo/safety-denial")
+
+    assert response.status_code == 200
+    assert response.json() == {"recorded": True, "decision": "denied"}
+
+    records = [
+        json.loads(line)
+        for line in (tmp_path / "audit.jsonl").read_text().splitlines()
+    ]
+    assert len(records) == 1
+    assert records[0]["event_type"] == "safety_decision"
+    assert records[0]["details"]["allowed"] is False
+
+
+def test_safety_denial_demo_reports_audit_failure(tmp_path, monkeypatch):
+    import phantomnet.api.dashboard as dashboard
+    import phantomnet.core.guard as guard
+
+    config_path = make_disabled_lab_config(tmp_path)
+    monkeypatch.setattr(dashboard, "DEFAULT_CONFIG", config_path)
+    monkeypatch.setattr(guard, "PROJECT_ROOT", tmp_path)
+
+    def fail_audit(*args, **kwargs):
+        raise OSError("Simulated audit failure")
+
+    monkeypatch.setattr(guard, "write_audit_event", fail_audit)
+
+    response = TestClient(
+        app,
+        client=("127.0.0.1", 50001),
+    ).post("/api/demo/safety-denial")
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Safety decision could not be recorded"
