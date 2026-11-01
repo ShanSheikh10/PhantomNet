@@ -60,6 +60,59 @@ def _safe_event(source: Mapping[str, Any]) -> dict[str, Any] | None:
         if table not in _ALLOWED_TABLES or status not in {"hit", "miss"}:
             return None
         item.update(status=status, summary="Synthetic SQL cache event", table=table)
+    elif event_type == "behavioral_analysis":
+        categories = details.get("activity_categories")
+        skill = details.get("skill_estimate")
+        intent = details.get("intent_assessment")
+        confidence = details.get("confidence")
+        counts = (
+            details.get("events_analyzed"),
+            details.get("matched_events"),
+            details.get("indicator_count"),
+        )
+        if (
+            not isinstance(categories, list)
+            or any(
+                not isinstance(category, str)
+                or category not in {
+                    "reconnaissance",
+                    "credential_discovery",
+                    "privilege_escalation",
+                    "data_access",
+                    "ransomware_like",
+                }
+                for category in categories
+            )
+            or skill not in {"beginner", "intermediate", "advanced"}
+            or not isinstance(intent, str)
+            or intent not in {
+                "undetermined",
+                "multi_stage_intrusion",
+                "possible_ransomware_activity",
+                "possible_credential_compromise",
+                "possible_privilege_escalation",
+                "possible_data_access",
+                "possible_reconnaissance",
+            }
+            or confidence not in {"low", "medium", "high"}
+            or any(type(value) is not int or value < 0 for value in counts)
+            or details.get("execution_performed") is not False
+        ):
+            return None
+        item.update(
+            status="completed",
+            summary="Behavioral analysis completed",
+            mode="analysis_only",
+            analysis={
+                "events_analyzed": counts[0],
+                "matched_events": counts[1],
+                "activity_categories": list(categories),
+                "skill_estimate": skill,
+                "intent_assessment": intent,
+                "confidence": confidence,
+                "indicator_count": counts[2],
+            },
+        )
     elif event_type == "sandbox_routing_decision":
         if (
             details.get("decision") != "sandbox_candidate"
