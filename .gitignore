@@ -1,6 +1,8 @@
 .venv/
+.venv-linux/
 __pycache__/
-*.db
-.env
 .pytest_cache/
-
+*.pyc
+data/*.db
+.env
+.env.*
