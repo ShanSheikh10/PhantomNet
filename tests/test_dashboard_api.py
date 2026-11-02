@@ -109,6 +109,144 @@ def test_safety_denial_demo_records_audited_denial(tmp_path, monkeypatch):
     assert records[0]["details"]["allowed"] is False
 
 
+
+
+def test_behavioral_analysis_demo_returns_aggregate_result(tmp_path, monkeypatch):
+    import phantomnet.api.dashboard as dashboard
+
+    config_path = make_disabled_lab_config(tmp_path)
+    monkeypatch.setattr(dashboard, "DEFAULT_CONFIG", config_path)
+
+    captured = {}
+
+    def fake_workflow(events, *, behavior_events):
+        captured["network_events"] = events
+        captured["behavior_events"] = behavior_events
+        return {
+            "events_processed": 1,
+            "alerts": [],
+            "routing_decisions": [],
+            "behavior_analysis": {
+                "events_analyzed": 5,
+                "matched_events": 5,
+                "activity_categories": [
+                    "credential_discovery",
+                    "data_access",
+                    "privilege_escalation",
+                    "reconnaissance",
+                ],
+                "skill_estimate": "advanced",
+                "intent_assessment": "multi_stage_intrusion",
+                "confidence": "high",
+                "indicators": ["secret_search"],
+                "evidence": [{"event_type": "secret_search"}],
+                "execution_performed": False,
+            },
+            "mode": "simulation_only",
+        }
+
+    monkeypatch.setattr(
+        dashboard,
+        "process_and_route_network_events",
+        fake_workflow,
+    )
+
+    response = TestClient(
+        app,
+        client=("127.0.0.1", 50000),
+    ).post("/api/demo/behavioral-analysis")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["recorded"] is True
+    assert payload["source"] == "synthetic_demo"
+    assert payload["events_analyzed"] == 5
+    assert payload["matched_events"] == 5
+    assert payload["skill_estimate"] == "advanced"
+    assert payload["intent_assessment"] == "multi_stage_intrusion"
+    assert payload["confidence"] == "high"
+    assert payload["execution_performed"] is False
+    assert payload["mode"] == "simulation_only"
+    assert "indicators" not in payload
+    assert "evidence" not in payload
+    assert len(captured["network_events"]) == 1
+    assert len(captured["behavior_events"]) == 5
+
+
+def test_behavioral_analysis_demo_rejects_non_loopback_client(monkeypatch):
+    import phantomnet.api.dashboard as dashboard
+
+    monkeypatch.setattr(
+        dashboard,
+        "process_and_route_network_events",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("Workflow must not run for remote clients")
+        ),
+    )
+
+    response = TestClient(
+        app,
+        client=("192.0.2.50", 50000),
+    ).post("/api/demo/behavioral-analysis")
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Localhost only"
+
+
+def test_behavioral_analysis_demo_rejects_enabled_lab(monkeypatch):
+    import phantomnet.api.dashboard as dashboard
+
+    monkeypatch.setattr(
+        dashboard,
+        "load_lab_config",
+        lambda path: {"lab": {"enabled": True}},
+    )
+    monkeypatch.setattr(
+        dashboard,
+        "process_and_route_network_events",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("Workflow must not run when lab mode is enabled")
+        ),
+    )
+
+    response = TestClient(
+        app,
+        client=("127.0.0.1", 50000),
+    ).post("/api/demo/behavioral-analysis")
+
+    assert response.status_code == 409
+    assert "lab mode is disabled" in response.json()["detail"]
+
+
+def test_behavioral_analysis_demo_reports_audit_failure(monkeypatch):
+    import phantomnet.api.dashboard as dashboard
+
+    monkeypatch.setattr(
+        dashboard,
+        "load_lab_config",
+        lambda path: {"lab": {"enabled": False}},
+    )
+
+    def fail_workflow(*args, **kwargs):
+        raise OSError("Simulated audit failure")
+
+    monkeypatch.setattr(
+        dashboard,
+        "process_and_route_network_events",
+        fail_workflow,
+    )
+
+    response = TestClient(
+        app,
+        client=("127.0.0.1", 50000),
+    ).post("/api/demo/behavioral-analysis")
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == (
+        "Behavioral-analysis demo could not be recorded"
+    )
+
+
 def test_safety_denial_demo_reports_audit_failure(tmp_path, monkeypatch):
     import phantomnet.api.dashboard as dashboard
     import phantomnet.core.guard as guard

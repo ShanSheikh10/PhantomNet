@@ -8,6 +8,7 @@ from phantomnet.core.guard import check_and_audit
 from phantomnet.core.config import DEFAULT_CONFIG, load_lab_config
 from phantomnet.core.event_stream import events_after, snapshot_events
 from phantomnet.core.telemetry import snapshot as telemetry_snapshot
+from phantomnet.network.monitor import process_and_route_network_events
 
 app = FastAPI(
     title="PhantomNet Dashboard API",
@@ -76,6 +77,78 @@ def dashboard_demo_safety_denial(request: Request):
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
         raise HTTPException(
             status_code=500, detail="Safety decision could not be recorded"
+        ) from exc
+
+
+@app.post("/api/demo/behavioral-analysis")
+def dashboard_demo_behavioral_analysis(request: Request):
+    """Run a fixed synthetic behavioral-analysis demo from localhost only."""
+    client = request.client
+    try:
+        try:
+            is_loopback = (
+                client is not None and ip_address(client.host).is_loopback
+            )
+        except ValueError:
+            is_loopback = False
+
+        if not is_loopback:
+            raise HTTPException(status_code=403, detail="Localhost only")
+
+        config = load_lab_config(DEFAULT_CONFIG)
+        if config["lab"]["enabled"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Demo is available only while lab mode is disabled",
+            )
+
+        # Fixed synthetic input. No observed commands or real network traffic.
+        network_events = [
+            {
+                "event_type": "connection_attempt",
+                "timestamp": "2026-11-02T00:00:00+00:00",
+                "source_ip": "192.0.2.10",
+                "destination_ip": "198.51.100.20",
+                "protocol": "TCP",
+                "source_port": 49152,
+                "destination_port": 22,
+            }
+        ]
+        behavior_events = [
+            {"event_type": "directory_listing"},
+            {"event_type": "service_discovery"},
+            {"event_type": "secret_search"},
+            {"event_type": "sudo_attempt"},
+            {"event_type": "sensitive_file_access"},
+        ]
+
+        result = process_and_route_network_events(
+            network_events,
+            behavior_events=behavior_events,
+        )
+        analysis = result.get("behavior_analysis")
+        if not isinstance(analysis, dict):
+            raise RuntimeError("Behavioral analysis did not return a result")
+
+        # Return aggregate fields only; never expose indicators or evidence.
+        return {
+            "recorded": True,
+            "source": "synthetic_demo",
+            "events_analyzed": analysis["events_analyzed"],
+            "matched_events": analysis["matched_events"],
+            "activity_categories": analysis["activity_categories"],
+            "skill_estimate": analysis["skill_estimate"],
+            "intent_assessment": analysis["intent_assessment"],
+            "confidence": analysis["confidence"],
+            "execution_performed": False,
+            "mode": result["mode"],
+        }
+    except HTTPException:
+        raise
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Behavioral-analysis demo could not be recorded",
         ) from exc
 
 
