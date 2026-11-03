@@ -138,8 +138,20 @@ def test_behavioral_analysis_demo_returns_aggregate_result(tmp_path, monkeypatch
                 "skill_estimate": "advanced",
                 "intent_assessment": "multi_stage_intrusion",
                 "confidence": "high",
-                "indicators": ["secret_search"],
-                "evidence": [{"event_type": "secret_search"}],
+                "indicators": [
+                    "secret_search",
+                    "RAW_COMMAND_SENTINEL_7f31",
+                    "SECRET_VALUE_SENTINEL_9a42",
+                    "192.0.2.10",
+                    "198.51.100.20",
+                ],
+                "evidence": [{
+                    "event_type": "secret_search",
+                    "command": "RAW_COMMAND_SENTINEL_7f31",
+                    "secret": "SECRET_VALUE_SENTINEL_9a42",
+                    "source_ip": "192.0.2.10",
+                    "destination_ip": "198.51.100.20",
+                }],
                 "execution_performed": False,
             },
             "mode": "simulation_only",
@@ -169,6 +181,15 @@ def test_behavioral_analysis_demo_returns_aggregate_result(tmp_path, monkeypatch
     assert payload["mode"] == "simulation_only"
     assert "indicators" not in payload
     assert "evidence" not in payload
+
+    for sensitive_marker in (
+        "RAW_COMMAND_SENTINEL_7f31",
+        "SECRET_VALUE_SENTINEL_9a42",
+        "192.0.2.10",
+        "198.51.100.20",
+    ):
+        assert sensitive_marker not in response.text
+
     assert len(captured["network_events"]) == 1
     assert len(captured["behavior_events"]) == 5
 
