@@ -57,7 +57,7 @@ def test_authorized_model_request_reaches_virtual_filesystem(tmp_path):
     assert result == {
         "operation": "list_directory",
         "path": "/home/analyst",
-        "result": [".ssh/", "README.txt"],
+        "result": [".ssh/", "README.txt", "secret_keys.txt"],
     }
     mocked_model.assert_called_once()
 

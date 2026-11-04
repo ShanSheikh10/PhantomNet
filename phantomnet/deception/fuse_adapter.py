@@ -9,7 +9,12 @@ import os
 import stat
 import time
 
-from phantomnet.deception.filesystem_honeypot import DIRECTORIES, FILES
+from phantomnet.deception.filesystem_honeypot import (
+    DIRECTORIES,
+    DYNAMIC_FILES,
+    FILES,
+    MAX_DYNAMIC_FILE_LENGTH,
+)
 
 
 class PhantomNetFuseOperations:
@@ -41,10 +46,22 @@ class PhantomNetFuseOperations:
             mode = stat.S_IFDIR | 0o555
             size = 0
             links = 2
-        elif path in FILES:
+        elif path in FILES or path in DYNAMIC_FILES:
             mode = stat.S_IFREG | 0o444
-            content = FILES[path]
-            size = len(content.encode("utf-8") if isinstance(content, str) else content)
+            if path in FILES:
+                content = FILES[path]
+            else:
+                cached = getattr(self.honeypot, "get_cached_file", lambda _: None)(path)
+                if cached is None:
+                    header = (
+                        "PHANTOMNET SYNTHETIC DECOY ARTIFACT\n"
+                        "FICTIONAL METADATA ONLY — NO REAL CREDENTIALS\n\n"
+                    )
+                    size = len(header.encode("utf-8")) + MAX_DYNAMIC_FILE_LENGTH + 1
+                else:
+                    size = len(cached.encode("utf-8") if isinstance(cached, str) else cached)
+            if path in FILES:
+                size = len(content.encode("utf-8") if isinstance(content, str) else content)
             links = 1
         else:
             self._error(errno.ENOENT)
@@ -80,14 +97,14 @@ class PhantomNetFuseOperations:
         return [".", "..", *entries]
 
     def open(self, path, flags):
-        if path not in FILES:
+        if path not in FILES and path not in DYNAMIC_FILES:
             self._error(errno.ENOENT)
         if flags & os.O_ACCMODE != os.O_RDONLY:
             self._error(errno.EROFS)
         return 0
 
     def read(self, path, size, offset, fh):
-        if path not in FILES:
+        if path not in FILES and path not in DYNAMIC_FILES:
             self._error(errno.ENOENT)
         if size < 0 or offset < 0:
             self._error(errno.EINVAL)

@@ -6,7 +6,7 @@ import stat
 
 import pytest
 
-from phantomnet.deception.filesystem_honeypot import DIRECTORIES, FILES
+from phantomnet.deception.filesystem_honeypot import DIRECTORIES, DYNAMIC_FILES, FILES
 from phantomnet.deception.fuse_adapter import PhantomNetFuseOperations
 
 
@@ -15,6 +15,10 @@ class FakeHoneypot:
         self.denied = denied
         self.list_calls = []
         self.read_calls = []
+        self.cached_files = {}
+
+    def get_cached_file(self, path):
+        return self.cached_files.get(path)
 
     def list_directory(self, path, *, target_is_configured):
         self.list_calls.append((path, target_is_configured))
@@ -115,3 +119,40 @@ def test_callable_dispatch_rejects_unknown_callbacks():
         operations("unknown_callback", "/")
 
     assert error.value.errno == errno.ENOSYS
+
+
+def test_uncached_dynamic_file_reports_nonzero_fuse_size():
+    operations, fake = make_operations()
+    path = next(iter(DYNAMIC_FILES))
+
+    attributes = operations.getattr(path)
+
+    assert stat.S_ISREG(attributes["st_mode"])
+    assert attributes["st_mode"] & 0o777 == 0o444
+    assert attributes["st_size"] > 0
+    assert fake.get_cached_file(path) is None
+
+
+def test_cached_dynamic_file_reports_actual_fuse_size():
+    operations, fake = make_operations()
+    path = next(iter(DYNAMIC_FILES))
+    fake.cached_files[path] = "fictional line one\nfictional line two\n"
+
+    attributes = operations.getattr(path)
+
+    assert attributes["st_size"] == len(
+        fake.cached_files[path].encode("utf-8")
+    )
+
+
+def test_fuse_opens_and_reads_dynamic_file_read_only():
+    operations, fake = make_operations()
+    path = next(iter(DYNAMIC_FILES))
+
+    assert operations.open(path, os.O_RDONLY) == 0
+    assert operations.read(path, 10, 0, 0) == b"fictional-"
+    assert fake.read_calls == [(path, True)]
+
+    with pytest.raises(OSError) as error:
+        operations.open(path, os.O_WRONLY)
+    assert error.value.errno == errno.EROFS

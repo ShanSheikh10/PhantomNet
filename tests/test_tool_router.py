@@ -138,7 +138,7 @@ def test_lists_only_virtual_directory(tmp_path):
     assert result == {
         "operation": "list_directory",
         "path": "/home/analyst",
-        "result": [".ssh/", "README.txt"],
+        "result": [".ssh/", "README.txt", "secret_keys.txt"],
     }
 
 
@@ -193,7 +193,7 @@ def test_context_is_reused_within_the_same_session(tmp_path):
             context_store=context_store,
         )
 
-    assert first["result"] == [".ssh/", "README.txt"]
+    assert first["result"] == [".ssh/", "README.txt", "secret_keys.txt"]
     assert "All files here are fictional lab artifacts." in second["result"]
     second_prompt = mocked_generation.call_args_list[1].args[0]
     assert "Untrusted prior synthetic filesystem context" in second_prompt
@@ -356,7 +356,7 @@ def test_accepts_complete_markdown_json_fence(tmp_path):
     assert result == {
         "operation": "list_directory",
         "path": "/home/analyst",
-        "result": [".ssh/", "README.txt"],
+        "result": [".ssh/", "README.txt", "secret_keys.txt"],
     }
 
 

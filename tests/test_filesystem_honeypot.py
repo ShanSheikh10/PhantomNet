@@ -165,3 +165,33 @@ def test_audit_failure_withholds_file_content(tmp_path, monkeypatch):
         service.read_file(
             "/home/analyst/README.txt", target_is_configured=True
         )
+
+
+def test_dynamic_file_generates_once_and_preserves_newlines(
+    tmp_path, monkeypatch
+):
+    config = make_config(tmp_path / "lab.toml")
+    audit = tmp_path / "audit.jsonl"
+    service = FilesystemHoneypot(config_path=config, log_path=audit)
+    generated = "record-alpha: fictional\nrecord-beta: fictional"
+    calls = []
+
+    def fake_generate(prompt, **kwargs):
+        calls.append((prompt, kwargs))
+        return generated
+
+    monkeypatch.setattr(
+        "phantomnet.deception.filesystem_honeypot.generate_deception_response",
+        fake_generate,
+    )
+
+    path = "/home/analyst/secret_keys.txt"
+    first = service.read_file(path, target_is_configured=True)
+    second = service.read_file(path, target_is_configured=True)
+
+    assert first == second
+    assert "FICTIONAL METADATA ONLY — NO REAL CREDENTIALS\n\n" in first
+    assert "record-alpha: fictional\nrecord-beta: fictional" in first
+    assert len(calls) == 1
+    assert service.get_cached_file(path) == first
+    assert read_events(audit)[-1]["details"]["status"] == "succeeded"
