@@ -5,40 +5,377 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PhantomNet | Analyst Console</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#111a2e;--line:#263653;--text:#e8eefc;--muted:#91a2c4;--accent:#55d6a7}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,Segoe UI,sans-serif}
-header{padding:20px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:16px}
-h1{font-size:20px;margin:0}small,.muted{color:var(--muted)}main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr);gap:16px;padding:16px;max-width:1500px;margin:auto}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}.panel h2{font-size:14px;margin:0;padding:14px 16px;border-bottom:1px solid var(--line)}
-#terminal{height:430px;overflow:auto;padding:14px;font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
-form{display:flex;border-top:1px solid var(--line);padding:10px;gap:8px}input{min-width:0;flex:1;background:#080d19;border:1px solid var(--line);color:var(--text);border-radius:7px;padding:10px}
-button{background:var(--accent);color:#062018;border:0;border-radius:7px;padding:9px 14px;font-weight:700;cursor:pointer}
-#events{max-height:490px;overflow:auto}.event{padding:12px 14px;border-bottom:1px solid var(--line)}.event strong{display:block;font:12px ui-monospace,monospace;overflow-wrap:anywhere}.event p{margin:5px 0 0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
-.status{color:var(--accent)}.bar{padding:10px 14px;color:var(--muted);border-top:1px solid var(--line)}
-@media(max-width:850px){main{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}
+:root {
+  color-scheme: dark;
+  --bg: #0b1020;
+  --panel: #111a2e;
+  --line: #263653;
+  --text: #e8eefc;
+  --muted: #91a2c4;
+  --accent: #55d6a7;
+  --warning: #facc15;
+  --danger: #f87171;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+header {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: #090e1c;
+}
+h1 { font-size: 18px; margin: 0; font-weight: 700; }
+small, .muted { color: var(--muted); }
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+}
+.badge {
+  background: #17233d;
+  border: 1px solid var(--line);
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: ui-monospace, Consolas, monospace;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
+  gap: 16px;
+  padding: 16px;
+  max-width: 1600px;
+  margin: auto;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-head h2 { font-size: 14px; margin: 0; }
+#terminal {
+  height: 480px;
+  overflow-y: auto;
+  padding: 16px;
+  background: #080d1a;
+  font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #d1dcfa;
+}
+form {
+  display: flex;
+  border-top: 1px solid var(--line);
+  padding: 10px;
+  gap: 8px;
+  background: #0d1527;
+}
+input {
+  min-width: 0;
+  flex: 1;
+  background: #080d19;
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 9px 12px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  outline: none;
+}
+input:focus { border-color: var(--accent); }
+button {
+  background: var(--accent);
+  color: #062018;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+button:hover { opacity: 0.9; }
+button.secondary {
+  background: #1d2c47;
+  color: var(--text);
+  font-weight: 500;
+  border: 1px solid var(--line);
+}
+#events {
+  height: 520px;
+  overflow-y: auto;
+}
+.event {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.15s;
+}
+.event:hover { background: #152038; }
+.event-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font: 12px ui-monospace, monospace;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.event-cmd {
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+  color: var(--text);
+}
+.event p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+  background: #0a0f1d;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid #1c2a44;
+}
+.status { color: var(--accent); font-weight: 600; }
+.bar {
+  padding: 10px 16px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #0d1527;
+}
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  header { flex-direction: column; align-items: flex-start; }
+}
 </style>
 </head>
 <body>
-<header><div><h1>PhantomNet <span class="muted">/ Analyst Console</span></h1><small>ASTERION SYSTEMS · SYNTHETIC HONEYPOT LAB</small></div><div class="status" id="status">● Connecting</div></header>
+<header>
+  <div>
+    <h1>PhantomNet <span class="muted">/ Generative Cyber-Deception</span></h1>
+    <small>ASTERION SYSTEMS · SYNTHETIC ADVERSARY HONEYPOT</small>
+  </div>
+  <div class="header-right">
+    <span class="badge" id="model-badge">Model: loading...</span>
+    <div class="status" id="status">● Connecting</div>
+  </div>
+</header>
+
 <main>
-<section class="panel"><h2>Interactive Honeypot Terminal</h2><div id="terminal">Connecting to simulated shell…\n</div><form id="cmdform"><input id="cmd" autocomplete="off" placeholder="Try ls, cd Finance, pwd, cat report.txt" maxlength="500"><button>Run</button></form><div class="bar">Allowlisted simulation only · no host shell execution</div></section>
-<section class="panel"><h2>Captured Session Events</h2><div id="events"></div><div class="bar"><button id="refresh" type="button">Refresh events</button> <span id="eventcount"></span></div></section>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Interactive Honeypot Terminal</h2>
+      <span class="muted" style="font-size:12px;">Allowlisted Shell Simulator</span>
+    </div>
+    <div id="terminal">Initializing connection to simulated shell...\n</div>
+    <form id="cmdform">
+      <input id="cmd" autocomplete="off" placeholder="Try: ls, cd Finance, pwd, cat audit.txt" maxlength="500" autofocus>
+      <button type="submit">Send</button>
+    </form>
+    <div class="bar">
+      <span>Safe sandboxed emulation · Host OS isolation enforced</span>
+      <span class="muted">Press ↑/↓ for history</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Captured Session Events & Telemetry</h2>
+      <span id="eventcount" class="badge">0 events</span>
+    </div>
+    <div id="events"></div>
+    <div class="bar">
+      <button id="refresh" class="secondary" type="button">Refresh Events</button>
+      <span class="muted">Auto-refreshes every 5s</span>
+    </div>
+  </section>
 </main>
+
 <script>
-const terminal=document.querySelector('#terminal'), form=document.querySelector('#cmdform'), input=document.querySelector('#cmd');
-let ws=null, sessionId=null, prompt='user@asterion-corp:/$';
-function line(s){terminal.textContent+=s+'\n';terminal.scrollTop=terminal.scrollHeight}
-function connect(){
- const proto=location.protocol==='https:'?'wss':'ws';
- ws=new WebSocket(`${proto}://${location.host}/ws/terminal`);
- ws.onopen=()=>document.querySelector('#status').textContent='● Connected';
- ws.onclose=()=>{document.querySelector('#status').textContent='● Disconnected';setTimeout(connect,1500)};
- ws.onerror=()=>document.querySelector('#status').textContent='● Connection error';
- ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='welcome'){sessionId=d.session_id;prompt=d.prompt;terminal.textContent='Asterion Systems simulated shell. Type help for commands.\n';line(prompt)}else{if(d.output==='__CLEAR__')terminal.textContent='';else if(d.output)line(d.output);prompt=d.prompt;line(prompt);loadEvents()}};
+const terminal = document.querySelector('#terminal');
+const form = document.querySelector('#cmdform');
+const input = document.querySelector('#cmd');
+const statusEl = document.querySelector('#status');
+const modelBadge = document.querySelector('#model-badge');
+
+let ws = null;
+let currentPrompt = 'user@asterion-corp:/$ ';
+let history = [];
+let historyIndex = -1;
+
+function write(text) {
+  terminal.textContent += text;
+  terminal.scrollTop = terminal.scrollHeight;
 }
-form.addEventListener('submit',e=>{e.preventDefault();const command=input.value.trim();if(!command||!ws||ws.readyState!==WebSocket.OPEN)return;terminal.textContent+=command+'\n';ws.send(JSON.stringify({command}));input.value='';});
-async function loadEvents(){try{const r=await fetch('/api/events?limit=100');const d=await r.json();const box=document.querySelector('#events');box.replaceChildren();document.querySelector('#eventcount').textContent=`${d.events.length} events`;for(const ev of d.events){const article=document.createElement('article');article.className='event';const head=document.createElement('strong');head.textContent=`${new Date(ev.timestamp*1000).toLocaleTimeString()} · ${ev.session_id} · ${ev.cwd} $ ${ev.command}`;const p=document.createElement('p');p.textContent=(ev.output||'').slice(0,500);article.append(head,p);box.append(article)}}catch(e){document.querySelector('#status').textContent='● API error'}}
-document.querySelector('#refresh').addEventListener('click',loadEvents);connect();loadEvents();setInterval(loadEvents,5000);
+
+function writeLine(text) {
+  write(text + '\n');
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/terminal`);
+
+  ws.onopen = () => {
+    statusEl.textContent = '● Connected';
+    statusEl.style.color = 'var(--accent)';
+  };
+
+  ws.onclose = () => {
+    statusEl.textContent = '● Disconnected';
+    statusEl.style.color = 'var(--danger)';
+    setTimeout(connect, 2000);
+  };
+
+  ws.onerror = () => {
+    statusEl.textContent = '● Connection error';
+    statusEl.style.color = 'var(--warning)';
+  };
+
+  ws.onmessage = (e) => {
+    try {
+      const d = JSON.parse(e.data);
+      if (d.type === 'welcome') {
+        currentPrompt = (d.prompt || 'user@asterion-corp:/$').trim() + ' ';
+        terminal.textContent = '===============================================================================\n' +
+                               'Asterion Systems Secure Terminal (Simulation Environment)\n' +
+                               'Type "help" for a list of available commands.\n' +
+                               '===============================================================================\n';
+        write(currentPrompt);
+      } else {
+        if (d.output === '__CLEAR__') {
+          terminal.textContent = '';
+        } else if (d.output) {
+          writeLine(d.output);
+        }
+        currentPrompt = (d.prompt || 'user@asterion-corp:/$').trim() + ' ';
+        write(currentPrompt);
+        loadEvents();
+      }
+    } catch (err) {
+      console.error('Error handling WebSocket message:', err);
+    }
+  };
+}
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const command = input.value.trim();
+  if (!command || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+  history.push(command);
+  historyIndex = -1;
+
+  writeLine(command);
+  ws.send(JSON.stringify({ command }));
+  input.value = '';
+});
+
+// Command History (Up / Down arrows)
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowUp') {
+    if (history.length > 0 && historyIndex < history.length - 1) {
+      historyIndex++;
+      input.value = history[history.length - 1 - historyIndex];
+    }
+    e.preventDefault();
+  } else if (e.key === 'ArrowDown') {
+    if (historyIndex > 0) {
+      historyIndex--;
+      input.value = history[history.length - 1 - historyIndex];
+    } else if (historyIndex === 0) {
+      historyIndex = -1;
+      input.value = '';
+    }
+    e.preventDefault();
+  }
+});
+
+async function loadHealth() {
+  try {
+    const res = await fetch('/api/health');
+    const data = await res.json();
+    modelBadge.textContent = `Model: ${data.configured_model || 'default'}`;
+  } catch (err) {
+    modelBadge.textContent = 'Model: unknown';
+  }
+}
+
+async function loadEvents() {
+  try {
+    const res = await fetch('/api/events?limit=100');
+    const data = await res.json();
+    const box = document.querySelector('#events');
+    box.replaceChildren();
+
+    const count = data.events ? data.events.length : 0;
+    document.querySelector('#eventcount').textContent = `${count} events`;
+
+    if (!data.events || data.events.length === 0) {
+      const emptyMsg = document.createElement('div');
+      emptyMsg.style.padding = '16px';
+      emptyMsg.style.color = 'var(--muted)';
+      emptyMsg.textContent = 'No telemetry events recorded yet.';
+      box.appendChild(emptyMsg);
+      return;
+    }
+
+    for (const ev of data.events) {
+      const article = document.createElement('article');
+      article.className = 'event';
+
+      const header = document.createElement('div');
+      header.className = 'event-header';
+      header.innerHTML = `<span>${new Date(ev.timestamp * 1000).toLocaleTimeString()}</span><span>Session: ${ev.session_id}</span>`;
+
+      const cmd = document.createElement('div');
+      cmd.className = 'event-cmd';
+      cmd.textContent = `${ev.cwd} $ ${ev.command}`;
+
+      article.appendChild(header);
+      article.appendChild(cmd);
+
+      if (ev.output && ev.output !== '__CLEAR__') {
+        const p = document.createElement('p');
+        p.textContent = ev.output.length > 500 ? ev.output.slice(0, 500) + '...' : ev.output;
+        article.appendChild(p);
+      }
+
+      box.appendChild(article);
+    }
+  } catch (err) {
+    console.error('Failed to load events:', err);
+  }
+}
+
+document.querySelector('#refresh').addEventListener('click', loadEvents);
+
+connect();
+loadHealth();
+loadEvents();
+setInterval(loadEvents, 5000);
 </script>
 </body>
 </html>

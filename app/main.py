@@ -1,19 +1,24 @@
 import asyncio
 import json
-import time
+import logging
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from typing import Dict, Any
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
 from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.database.store import init_db, log_event, list_events
 from app.filesystem.virtual_fs import seed_root
+from app.llm.generator import MODEL
 from app.terminal import execute
 
-app = FastAPI(title="PhantomNet Honeypot", version="0.1.0")
+logger = logging.getLogger("phantomnet.api")
 DASHBOARD = Path(__file__).resolve().parents[1] / "dashboard" / "index.html"
+
+# In-memory session tracking for REST interactions
+REST_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
 
 class CommandRequest(BaseModel):
@@ -21,10 +26,14 @@ class CommandRequest(BaseModel):
     session_id: str | None = None
 
 
-@app.on_event("startup")
-def startup():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     init_db()
     seed_root()
+    yield
+
+
+app = FastAPI(title="PhantomNet Honeypot", version="0.1.0", lifespan=lifespan)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -36,22 +45,37 @@ def dashboard():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "phantomnet"}
+    return {
+        "status": "ok",
+        "service": "phantomnet",
+        "version": "0.1.0",
+        "configured_model": MODEL,
+    }
 
 
 @app.get("/api/events")
-def events(limit: int = 100):
+def events(limit: int = Query(default=100, ge=1, le=1000)):
     return {"events": list_events(limit=limit)}
 
 
 @app.post("/api/command")
 def run_command(payload: CommandRequest):
-    # Local demo endpoint: no OS shell is invoked; only allowlisted simulated commands run.
+    # Simulated command interpreter - no host OS shell is ever invoked
     session_id = payload.session_id or uuid.uuid4().hex[:12]
-    state = {"cwd": "/", "closed": False}
+    
+    if session_id not in REST_SESSIONS:
+        REST_SESSIONS[session_id] = {"cwd": "/", "closed": False}
+    
+    state = REST_SESSIONS[session_id]
     output = execute(payload.command, state)
     log_event(session_id, payload.command, state["cwd"], output)
-    return {"session_id": session_id, "cwd": state["cwd"], "output": output}
+    
+    return {
+        "session_id": session_id,
+        "cwd": state["cwd"],
+        "output": output,
+        "closed": state["closed"]
+    }
 
 
 @app.websocket("/ws/terminal")
@@ -66,10 +90,20 @@ async def terminal_socket(websocket: WebSocket):
     })
     try:
         while not state["closed"]:
-            data = await websocket.receive_json()
-            command = str(data.get("command", ""))[:500]
+            message = await websocket.receive()
+            if "text" not in message:
+                continue
+
+            raw_text = message["text"]
+            try:
+                data = json.loads(raw_text)
+                command = str(data.get("command", ""))[:500]
+            except (json.JSONDecodeError, TypeError):
+                command = raw_text[:500]
+
             output = await asyncio.to_thread(execute, command, state)
             log_event(session_id, command, state["cwd"], output)
+            
             await websocket.send_json({
                 "type": "result",
                 "session_id": session_id,
@@ -77,5 +111,11 @@ async def terminal_socket(websocket: WebSocket):
                 "output": output,
                 "prompt": f"user@asterion-corp:{state['cwd']}$"
             })
+
+            if state["closed"]:
+                await websocket.close()
+                break
     except WebSocketDisconnect:
         pass
+    except Exception as exc:
+        logger.error("[PhantomNet] Unexpected WebSocket error: %s", exc)
