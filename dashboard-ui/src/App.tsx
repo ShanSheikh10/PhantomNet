@@ -50,6 +50,52 @@ function App() {
   const [status, setStatus] = useState<DashboardStatus | null>(null)
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting')
   const [error, setError] = useState('')
+  const [demoBusy, setDemoBusy] = useState<'safety' | 'behavior' | null>(null)
+  const [demoFeedback, setDemoFeedback] = useState('')
+  const [demoError, setDemoError] = useState('')
+
+  const refreshEvents = useCallback(async () => {
+    const response = await fetch(`${API_BASE}/events?limit=100`)
+    if (!response.ok) throw new Error('Unable to refresh dashboard events')
+    const data: { events: DashboardEvent[] } = await response.json()
+    setEvents(
+      [...(data.events ?? [])]
+        .filter((event) => typeof event.id === 'number')
+        .sort((a, b) => b.id - a.id)
+        .slice(0, MAX_EVENTS),
+    )
+  }, [])
+
+  const runDemo = useCallback(async (kind: 'safety' | 'behavior') => {
+    if (demoBusy) return
+
+    const endpoint = kind === 'safety'
+      ? `${API_BASE}/demo/safety-denial`
+      : `${API_BASE}/demo/behavioral-analysis`
+
+    setDemoBusy(kind)
+    setDemoFeedback('')
+    setDemoError('')
+
+    try {
+      const response = await fetch(endpoint, { method: 'POST' })
+      const result = await response.json().catch(() => ({})) as { detail?: string }
+      if (!response.ok) {
+        throw new Error(result.detail ?? 'The demo request failed')
+      }
+
+      await refreshEvents()
+      setDemoFeedback(
+        kind === 'safety'
+          ? 'Safety-denial demo recorded. The event stream has been refreshed.'
+          : 'Behavioral-analysis demo recorded. Synthetic activity was analyzed; no commands were executed.',
+      )
+    } catch (err) {
+      setDemoError(err instanceof Error ? err.message : 'Unable to run the demo')
+    } finally {
+      setDemoBusy(null)
+    }
+  }, [demoBusy, refreshEvents])
 
   const addEvent = useCallback((incoming: DashboardEvent) => {
     if (!incoming || typeof incoming.id !== 'number') return
@@ -192,6 +238,34 @@ function App() {
           </div>
         </div>
       </section>
+
+      <section className="demo-controls" aria-label="Safe demonstration controls">
+        <div className="demo-controls-copy">
+          <p className="eyebrow">LOCAL DEMONSTRATIONS</p>
+          <strong>Generate auditable demo activity</strong>
+          <span>Fixed synthetic scenarios · lab mode must remain disabled</span>
+        </div>
+        <div className="demo-buttons">
+          <button
+            type="button"
+            className="demo-button secondary"
+            onClick={() => void runDemo('safety')}
+            disabled={demoBusy !== null}
+          >
+            {demoBusy === 'safety' ? 'Recording denial…' : 'Run safety-denial demo'}
+          </button>
+          <button
+            type="button"
+            className="demo-button primary"
+            onClick={() => void runDemo('behavior')}
+            disabled={demoBusy !== null}
+          >
+            {demoBusy === 'behavior' ? 'Analyzing synthetic activity…' : 'Run behavioral-analysis demo'}
+          </button>
+        </div>
+      </section>
+      {demoFeedback && <div className="demo-feedback" role="status">{demoFeedback}</div>}
+      {demoError && <div className="error-banner" role="alert">Demo failed: {demoError}</div>}
 
       {error && <div className="error-banner" role="alert">{error}</div>}
 
