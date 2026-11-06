@@ -296,7 +296,7 @@ function App() {
         <article className="panel analysis-panel">
           <div className="panel-heading">
             <div>
-              <p className="eyebrow">WEEK 4 · BEHAVIORAL ANALYSIS</p>
+              <p className="eyebrow">BEHAVIORAL ANALYSIS</p>
               <h3>Activity assessment</h3>
             </div>
             <span className="panel-index">01</span>
