@@ -126,8 +126,7 @@ def _fallback_directory(path: str) -> list[str]:
     safe_path = _normalize_virtual_path(path)
     if safe_path in _LORE_DIRECTORY_FALLBACKS:
         return list(_LORE_DIRECTORY_FALLBACKS[safe_path])
-    
-    # Generic plausible fallback for any subpath
+
     leaf = safe_path.rsplit("/", 1)[-1].lower()
     return [
         f"{leaf}_overview.md",
@@ -249,15 +248,19 @@ Never include paths, executable files, credentials, or real personal data.
                 break
         if not clean:
             raise ValueError("No valid filenames parsed from model output")
-        logger.info("[PhantomNet] LLM directory generation took %.2fs", time.perf_counter() - started)
+        elapsed = time.perf_counter() - started
+        logger.info("[PhantomNet] LLM directory generation took %.2fs", elapsed)
+        print(f"[PhantomNet] directory generation ({safe_path}) took {elapsed:.2f}s")
         return clean
     except Exception as exc:
-        logger.warning("[PhantomNet] LLM directory generation failed (%s); using fallback.", exc)
+        elapsed = time.perf_counter() - started
+        logger.warning("[PhantomNet] LLM directory generation failed (%s) in %.2fs; using fallback.", exc, elapsed)
         return _fallback_directory(safe_path)
 
 
 def generate_file_content(path: str) -> str:
     """Generate fictional text content for a requested file; never writes to the host filesystem."""
+    started = time.perf_counter()
     safe_path = _normalize_virtual_path(path)
     filename = safe_path.rsplit("/", 1)[-1]
     if not _safe_component(filename) or Path(filename).suffix.lower() not in ALLOWED_EXTENSIONS:
@@ -281,7 +284,11 @@ Return JSON only in this shape: {{"content":"document text here"}}.
         content = result.get("content")
         if not isinstance(content, str) or not content.strip():
             raise ValueError("Model returned empty file content")
+        elapsed = time.perf_counter() - started
+        logger.info("[PhantomNet] LLM file content generation took %.2fs", elapsed)
+        print(f"[PhantomNet] file content generation ({safe_path}) took {elapsed:.2f}s")
         return content[:12000]
     except Exception as exc:
-        logger.warning("[PhantomNet] LLM file generation failed (%s); using fallback.", exc)
+        elapsed = time.perf_counter() - started
+        logger.warning("[PhantomNet] LLM file generation failed (%s) in %.2fs; using fallback.", exc, elapsed)
         return _fallback_file_content(safe_path)
