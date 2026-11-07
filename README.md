@@ -29,10 +29,9 @@ Implemented and covered by automated tests:
 - End-to-end tests for authorization, disabled-lab behavior, and rejection of
   unsupported model operations.
 
-**Validation checkpoint:** 199 automated tests passed at commit `7149826`
-(24 October 2026). The suite includes filesystem deception, dynamic SQL
-generation, session-isolated context retention, audit-failure handling, and
-synthetic network-event detection. Re-run `pytest -q` after subsequent changes.
+**Validation checkpoint:** 263 automated tests passed in the latest
+recorded full-suite run following the FUSE integration. This is the
+latest known validation result; re-run `pytest -q` after subsequent changes.
 
 This is an evolving research prototype, not a production-ready security
 product.
@@ -113,6 +112,13 @@ It is intended for controlled demonstrations, not durable production memory.
 - JSON Lines for audit records
 
 The project declares no mandatory third-party runtime dependencies.
+Optional features are installed through extras:
+
+- `.[test]` — automated tests.
+- `.[dashboard]` — FastAPI dashboard API and Uvicorn.
+- `.[context]` — ChromaDB context retention.
+- `.[fuse]` — optional FUSE adapter dependency.
+
 Install the test extra to run the test suite.
 
 ## Repository Layout
@@ -138,6 +144,16 @@ Activate the existing virtual environment:
 Install the project and its test dependencies:
 
     python -m pip install -e ".[test]"
+
+Install optional dependencies as needed:
+
+    python -m pip install -e ".[dashboard]"
+    python -m pip install -e ".[context]"
+    python -m pip install -e ".[fuse]"
+
+Start the local dashboard API (after installing `.[dashboard]`):
+
+    uvicorn phantomnet.api.dashboard:app --host 127.0.0.1 --port 8000
 
 Run all tests:
 
@@ -187,12 +203,13 @@ need and appropriate safeguards.
 
 ## Current Limitations
 
-- The deceptive filesystem is in-memory; a FUSE-mounted filesystem is not
-  implemented.
+- The filesystem deception backend is in-memory. An optional, read-only
+  FUSE adapter is implemented; persistent filesystem storage is not provided.
 - Network detection uses supplied synthetic events, not live traffic.
 - Host-level `iptables`/eBPF routing into a generative sandbox is not implemented.
-- A registered command-line interface and continuously running API service
-  are not currently implemented.
+- A registered command-line interface is not implemented. The FastAPI
+  dashboard API is implemented for local monitoring and demonstrations;
+  it is not a production or autonomous security service.
 - Real model inference requires a compatible local Ollama service and model.
 - Test results establish only the behaviors covered by the current tests.
 
