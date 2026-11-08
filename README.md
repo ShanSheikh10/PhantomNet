@@ -23,13 +23,18 @@ Implemented and covered by automated tests:
 - Allowlisted filesystem operations: `list_directory` and `read_file`.
 - Validation and deterministic detection of synthetic network events.
 - Network detection alerts and summary audit records.
+- Deterministic behavioral analysis of normalized security events, including
+  skill, intent, and confidence estimates.
+- Local FastAPI security-operations dashboard with synthetic safety-denial
+  and behavioral-analysis demonstrations.
+- Optional read-only FUSE adapter with validated, cached synthetic decoy files.
 - Dynamic SQL honeypot with constrained, validated synthetic query results.
 - Session-isolated context retention with TTL cleanup and bounded storage.
 - Audit-failure handling and regression tests across deception components.
 - End-to-end tests for authorization, disabled-lab behavior, and rejection of
   unsupported model operations.
 
-**Validation checkpoint:** 263 automated tests passed in the latest
+**Validation checkpoint:** 264 automated tests passed in the latest
 recorded full-suite run following the FUSE integration. This is the
 latest known validation result; re-run `pytest -q` after subsequent changes.
 

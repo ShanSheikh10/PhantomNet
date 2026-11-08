@@ -88,13 +88,22 @@ class PhantomNetFuseOperations:
         )
         if entries is None:
             self._error(errno.EACCES)
-        if not isinstance(entries, (list, tuple)) or any(
-            not isinstance(entry, str) or "/" in entry or entry in {".", ".."}
-            for entry in entries
-        ):
+        if not isinstance(entries, (list, tuple)):
             self._error(errno.EIO)
 
-        return [".", "..", *entries]
+        fuse_entries = []
+        for entry in entries:
+            if not isinstance(entry, str) or not entry or entry in {".", ".."}:
+                self._error(errno.EIO)
+
+            # The honeypot marks directories with a trailing slash; FUSE
+            # directory entries must contain only the child name.
+            name = entry[:-1] if entry.endswith("/") else entry
+            if not name or "/" in name or name in {".", ".."}:
+                self._error(errno.EIO)
+            fuse_entries.append(name)
+
+        return [".", "..", *fuse_entries]
 
     def open(self, path, flags):
         if path not in FILES and path not in DYNAMIC_FILES:

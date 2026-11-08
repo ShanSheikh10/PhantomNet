@@ -65,6 +65,17 @@ def test_readdir_delegates_to_authorized_honeypot():
     assert fake.list_calls == [(directory, True)]
 
 
+def test_readdir_normalizes_honeypot_directory_markers():
+    operations, fake = make_operations()
+    fake.list_directory = lambda path, *, target_is_configured: [
+        "home/", "opt/", "README.txt"
+    ]
+
+    assert operations.readdir("/", 0) == [
+        ".", "..", "home", "opt", "README.txt"
+    ]
+
+
 def test_read_returns_only_requested_byte_range():
     operations, fake = make_operations()
     file_path = next(iter(FILES))
