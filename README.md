@@ -233,3 +233,49 @@ After making a change:
 Explore controlled, auditable LLM-assisted cyber-deception with explicit
 safety boundaries, deterministic tool authorization, synthetic event analysis,
 and reproducible tests.
+
+## Performance Benchmark — November 8, 2026
+
+PhantomNet's dynamic SQL honeypot was benchmarked using the local
+Ollama model `qwen2.5:1.5b`.
+
+**Test configuration**
+- Model: Qwen 2.5 1.5B
+- Inference provider: Ollama (local)
+- SQL mode: Dynamic synthetic row generation enabled
+- Query: `SELECT hostname FROM systems`
+- Execution: Two consecutive requests against the same table
+- Environment: Isolated temporary lab configuration; the production
+  lab configuration remained disabled.
+
+**Results**
+
+| Measurement | Latency | Result |
+|---|---:|---|
+| Cold request (LLM generation) | 46.738 seconds | Successful |
+| Warm request (cache hit) | Approximately 0.001 seconds | Successful |
+| Generated rows | 3 | Validated |
+
+**Technical observations**
+- The cold request generated fictional SQL records through the local LLM.
+- Generated JSON was validated against the expected table schema before
+  being returned.
+- The second request reused validated synthetic rows from the in-memory
+  cache.
+- Both requests completed successfully and produced audit events.
+- Seven audit events were recorded across the two requests.
+
+**Performance considerations**
+
+Cold dynamic generation remains computationally expensive on CPU-based
+local inference. Warm cache retrieval substantially reduces repeated-request
+latency. The measured cache-hit latency should not be interpreted as LLM
+inference latency.
+
+The benchmark demonstrates the effectiveness of generated-row caching,
+structured-output validation, and audit integration. These are experimental
+measurements, not production performance guarantees.
+
+**Benchmark limitation:** Results are specific to the test environment and
+model configuration. The sub-500 ms target was achieved for the measured
+warm cache lookup, not for cold LLM generation.
