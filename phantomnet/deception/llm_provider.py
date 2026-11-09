@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 DEFAULT_MODEL = "qwen2.5:1.5b"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
-DEFAULT_TIMEOUT = 30.0
+DEFAULT_TIMEOUT = 120.0
 
 
 class LLMProviderError(RuntimeError):
