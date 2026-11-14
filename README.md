@@ -164,6 +164,65 @@ Run all tests:
 
     pytest -q
 
+## Docker Deployment (Backend)
+
+PhantomNet supports optional Docker deployment for its FastAPI backend. The existing native WSL development workflow remains available.
+
+### Prerequisites
+
+- Docker Desktop installed and running.
+- WSL integration enabled for Ubuntu.
+- Docker Compose available through the Docker CLI.
+
+### Build and Start
+
+From the project root:
+
+    docker compose build
+    docker compose up -d
+
+Check the container status:
+
+    docker compose ps
+
+### Verify the Backend
+
+Check the API status:
+
+    curl -sS http://127.0.0.1:8000/api/status
+
+The backend is published on `127.0.0.1:8000` for local access.
+
+### Ollama Integration
+
+The container is configured to connect to a host Ollama service through:
+
+    http://host.docker.internal:11434
+
+Ollama remains separately installed and managed on the host. Start Ollama and ensure the required model is available before using LLM-assisted inference through Docker.
+
+The Docker-specific URL is configured through `PHANTOMNET_OLLAMA_BASE_URL`. The native WSL workflow retains its default Ollama URL.
+
+### Audit Log Persistence
+
+The Compose configuration bind-mounts the host `data/` directory to `/app/data` inside the container. Audit records remain available in the project directory.
+
+### Container Management
+
+View backend logs:
+
+    docker compose logs --tail=50
+
+Stop the backend:
+
+    docker compose down
+
+### Deployment Scope
+
+This Docker deployment packages the FastAPI backend only. The frontend remains independently runnable using the existing dashboard setup.
+
+The standard container deployment does not include the optional FUSE mount. ChromaDB continues to use ephemeral in-memory storage.
+
 ## Safety Configuration
 
 The production configuration is `config/lab.toml`.
@@ -217,6 +276,10 @@ need and appropriate safeguards.
   it is not a production or autonomous security service.
 - Real model inference requires a compatible local Ollama service and model.
 - Test results establish only the behaviors covered by the current tests.
+
+- Docker support currently covers the FastAPI backend only; the frontend remains separately deployed.
+- The standard Docker deployment does not provide FUSE mounting or persistent ChromaDB context storage.
+- Ollama inference inside Docker depends on a separately running and reachable host Ollama service and an available model.
 
 ## Development Workflow
 
