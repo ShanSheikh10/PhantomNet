@@ -1,12 +1,13 @@
 """Local Ollama provider for PhantomNet's deception layer."""
 
 import json
+import os
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 DEFAULT_MODEL = "qwen2.5:1.5b"
-DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+DEFAULT_BASE_URL = os.getenv("PHANTOMNET_OLLAMA_BASE_URL", "http://127.0.0.1:11434")
 DEFAULT_TIMEOUT = 120.0
 
 
