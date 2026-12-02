@@ -654,15 +654,30 @@ async function loadSummary() {
       for (const sess of topSessions) {
         const div = document.createElement('div');
         div.className = 'top-session';
-        div.innerHTML = `
-          <div class="session-header">
-            <span class="session-id">${sess.session_id || 'unknown'}</span>
-            <span class="session-score">Score: ${sess.threat_score || 0}</span>
-          </div>
-          <div class="session-details">
-            Commands: ${sess.command_count || 0} · Blocked: ${sess.blocked_count || 0} · Techniques: ${(sess.techniques || []).join(', ')}
-          </div>
-        `;
+
+        const headerDiv = document.createElement('div');
+        headerDiv.className = 'session-header';
+
+        const idSpan = document.createElement('span');
+        idSpan.className = 'session-id';
+        idSpan.textContent = sess.session_id || 'unknown';
+
+        const scoreSpan = document.createElement('span');
+        scoreSpan.className = 'session-score';
+        scoreSpan.textContent = `Score: ${sess.threat_score || 0}`;
+
+        headerDiv.appendChild(idSpan);
+        headerDiv.appendChild(scoreSpan);
+
+        const detailsDiv = document.createElement('div');
+        detailsDiv.className = 'session-details';
+        const cmdCount = sess.command_count || 0;
+        const blockedCount = sess.blocked_count || 0;
+        const techniquesStr = (sess.techniques || []).join(', ');
+        detailsDiv.textContent = `Commands: ${cmdCount} · Blocked: ${blockedCount} · Techniques: ${techniquesStr}`;
+
+        div.appendChild(headerDiv);
+        div.appendChild(detailsDiv);
         topSessionsEl.appendChild(div);
       }
     }

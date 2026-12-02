@@ -442,18 +442,16 @@ def test_secret_patterns_comprehensive():
 # FastAPI Dependencies Tests
 # =============================================================================
 
-@pytest.mark.asyncio
-async def test_rate_limit_dependency_allows(monkeypatch):
+def test_rate_limit_dependency_allows(monkeypatch):
     """Test rate limit dependency allows under limit."""
     monkeypatch.setenv("PHANTOMNET_RATE_WINDOW", "60")
     monkeypatch.setenv("PHANTOMNET_RATE_MAX", "100")
     request = MockRequest()
     # Should not raise
-    await rate_limit_dependency(request)
+    asyncio.run(rate_limit_dependency(request))
 
 
-@pytest.mark.asyncio
-async def test_rate_limit_dependency_blocks(monkeypatch):
+def test_rate_limit_dependency_blocks(monkeypatch):
     """Test rate limit dependency blocks over limit."""
     monkeypatch.setenv("PHANTOMNET_RATE_WINDOW", "60")
     monkeypatch.setenv("PHANTOMNET_RATE_MAX", "1")
@@ -471,32 +469,29 @@ async def test_rate_limit_dependency_blocks(monkeypatch):
     assert count == 1
 
 
-@pytest.mark.asyncio
-async def test_create_session_dependency():
+def test_create_session_dependency():
     """Test session creation dependency."""
     request = MockRequest("1.2.3.4")
-    session = await create_session(request)
+    session = asyncio.run(create_session(request))
     assert session is not None
     assert session.client_ip == "1.2.3.4"
 
 
-@pytest.mark.asyncio
-async def test_get_session_dependency():
+def test_get_session_dependency():
     """Test get session dependency."""
     session_store._sessions.clear()
     session = session_store.create_session("1.2.3.4")
     request = MockRequest("1.2.3.4")
 
-    retrieved = await get_session(session.session_id, request)
+    retrieved = asyncio.run(get_session(session.session_id, request))
     assert retrieved.session_id == session.session_id
 
 
-@pytest.mark.asyncio
-async def test_get_session_expired():
+def test_get_session_expired():
     """Test get session dependency raises for expired."""
     request = MockRequest("1.2.3.4")
     with pytest.raises(Exception) as exc_info:
-        await get_session("nonexistent", request)
+        asyncio.run(get_session("nonexistent", request))
     assert exc_info.value.status_code == 404
 
 
