@@ -264,7 +264,13 @@ def test_terminal_cat(monkeypatch, tmp_path):
 
 def test_terminal_unsupported_commands():
     state = {"cwd": "/", "closed": False}
-    unsupported = ["uname -a", "sudo su", "curl http://evil.com", "rm -rf /", "python", "id"]
+    # These commands are now supported (simulated)
+    supported_now = ["uname -a", "id"]
+    for cmd in supported_now:
+        output = execute(cmd, state)
+        assert "command not found" not in output, f"Command '{cmd}' should be supported now"
+
+    unsupported = ["sudo su", "curl http://evil.com", "python"]
     for cmd in unsupported:
         output = execute(cmd, state)
         assert "command not found" in output
@@ -273,9 +279,14 @@ def test_terminal_unsupported_commands():
 def test_terminal_malicious_inputs_and_injections():
     state = {"cwd": "/", "closed": False}
 
-    # Command chaining / injection attempts
-    assert "command not found" in execute("whoami && ls", state) or "user" in execute("whoami && ls", state)
-    assert "command not found" in execute("rm -rf /; whoami", state)
+    # Command chaining / injection attempts - these now have simulated responses
+    out1 = execute("whoami && ls", state)
+    # Should either fail with command not found (for &&) or execute whoami
+    assert "command not found" in out1 or "user" in out1
+
+    out2 = execute("rm -rf /; whoami", state)
+    # rm is now simulated, but /; should fail as path
+    assert "No such file or directory" in out2 or "command not found" in out2
 
     # Directory traversal via cat
     traversal_out = execute("cat ../../etc/passwd", state)
@@ -313,6 +324,12 @@ def test_database_event_logging(monkeypatch, tmp_path):
 # 6. FastAPI REST Endpoints Tests
 # ===========================================================================
 
+import asyncio
+from unittest.mock import MagicMock
+
+from starlette.requests import Request
+from starlette.datastructures import Headers
+
 def test_api_health():
     res = health()
     assert res["status"] == "ok"
@@ -327,17 +344,32 @@ def test_api_dashboard():
 
 
 def test_api_events():
-    res = events(limit=50)
+    # events is now async, need to run it
+    res = asyncio.run(events(limit=50))
     assert "events" in res
     assert isinstance(res["events"], list)
+
+
+def _make_mock_request(client_ip="127.0.0.1"):
+    """Create a mock Request object for testing."""
+    scope = {
+        "type": "http",
+        "client": (client_ip, 12345),
+        "headers": [],
+    }
+    return Request(scope)
 
 
 def test_api_command_execution(monkeypatch, tmp_path):
     db_path = tmp_path / "test_api.db"
     monkeypatch.setattr(store, "DB_PATH", db_path)
-    REST_SESSIONS.clear()
+    # REST_SESSIONS is deprecated, use session_store
+    from app.security import session_store
+    session_store._sessions.clear()
+
     payload = CommandRequest(command="whoami")
-    res = run_command(payload)
+    request = _make_mock_request()
+    res = asyncio.run(run_command(payload, request))
     assert res["output"] == "user"
     assert res["cwd"] == "/"
     assert res["session_id"] is not None
@@ -346,15 +378,19 @@ def test_api_command_execution(monkeypatch, tmp_path):
 def test_api_session_state_persistence(monkeypatch, tmp_path):
     db_path = tmp_path / "test_api.db"
     monkeypatch.setattr(store, "DB_PATH", db_path)
-    REST_SESSIONS.clear()
-    sess_id = "test-session-persistent"
-    # First command: cd Finance
-    res1 = run_command(CommandRequest(command="cd Finance", session_id=sess_id))
+    from app.security import session_store
+    session_store._sessions.clear()
+
+    request = _make_mock_request()
+
+    # First command: cd Finance (no session_id, let it create one)
+    res1 = asyncio.run(run_command(CommandRequest(command="cd Finance"), request))
     assert res1["cwd"] == "/Finance"
-    assert res1["session_id"] == sess_id
+    sess_id = res1["session_id"]
+    assert sess_id is not None
 
     # Second command: pwd with same session_id
-    res2 = run_command(CommandRequest(command="pwd", session_id=sess_id))
+    res2 = asyncio.run(run_command(CommandRequest(command="pwd", session_id=sess_id), request))
     assert res2["output"] == "/Finance"
     assert res2["cwd"] == "/Finance"
 
@@ -369,6 +405,10 @@ class MockWebSocket:
         self.sent = []
         self.accepted = False
         self.closed = False
+        # Add client attribute for IP detection
+        class MockClient:
+            host = "127.0.0.1"
+        self.client = MockClient()
 
     async def accept(self):
         self.accepted = True

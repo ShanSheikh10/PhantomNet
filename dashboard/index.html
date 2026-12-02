@@ -15,6 +15,7 @@
   --accent: #55d6a7;
   --warning: #facc15;
   --danger: #f87171;
+  --info: #60a5fa;
 }
 * { box-sizing: border-box; }
 body {
@@ -73,7 +74,7 @@ main {
 }
 .panel-head h2 { font-size: 14px; margin: 0; }
 #terminal {
-  height: 480px;
+  height: 380px;
   overflow-y: auto;
   padding: 16px;
   background: #080d1a;
@@ -119,8 +120,12 @@ button.secondary {
   font-weight: 500;
   border: 1px solid var(--line);
 }
+button.small {
+  padding: 4px 10px;
+  font-size: 11px;
+}
 #events {
-  height: 520px;
+  height: 380px;
   overflow-y: auto;
 }
 .event {
@@ -165,6 +170,170 @@ button.secondary {
   align-items: center;
   background: #0d1527;
 }
+
+/* Telemetry summary cards */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+.summary-card {
+  background: #0d1527;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.summary-card .label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+.summary-card .value {
+  font-size: 24px;
+  font-weight: 700;
+  font-family: ui-monospace, monospace;
+}
+.summary-card .value.warning { color: var(--warning); }
+.summary-card .value.danger { color: var(--danger); }
+.summary-card .value.info { color: var(--info); }
+.summary-card .value.accent { color: var(--accent); }
+
+/* Threat breakdown */
+.threat-breakdown {
+  padding: 0 16px 16px;
+}
+.threat-category {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #0d1527;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+.threat-category .name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.threat-category .count {
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  color: var(--accent);
+}
+.threat-category .techniques {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* MITRE tags */
+.mitre-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.mitre-tag {
+  background: #17233d;
+  border: 1px solid var(--line);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  color: var(--info);
+  cursor: default;
+}
+
+/* Filters */
+.filter-bar {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #0d1527;
+}
+.filter-bar input, .filter-bar select {
+  flex: 1;
+  min-width: 150px;
+  background: #080d19;
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+.filter-bar label {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Auth input */
+.auth-input {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #0d1527;
+}
+.auth-input input {
+  flex: 1;
+  background: #080d19;
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+
+/* Top sessions */
+.top-sessions {
+  padding: 16px;
+}
+.top-session {
+  padding: 10px 12px;
+  background: #0d1527;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+.top-session .session-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.top-session .session-id {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--accent);
+}
+.top-session .session-score {
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  color: var(--danger);
+}
+.top-session .session-details {
+  font-size: 11px;
+  color: var(--muted);
+}
+
 @media (max-width: 900px) {
   main { grid-template-columns: 1fr; }
   header { flex-direction: column; align-items: flex-start; }
@@ -191,7 +360,7 @@ button.secondary {
     </div>
     <div id="terminal">Initializing connection to simulated shell...\n</div>
     <form id="cmdform">
-      <input id="cmd" autocomplete="off" placeholder="Try: ls, cd Finance, pwd, cat audit.txt" maxlength="500" autofocus>
+      <input id="cmd" autocomplete="off" placeholder="Try: ls, cd Finance, pwd, cat audit.txt, history, find /, grep error file.txt" maxlength="500" autofocus>
       <button type="submit">Send</button>
     </form>
     <div class="bar">
@@ -200,15 +369,68 @@ button.secondary {
     </div>
   </section>
 
-  <section class="panel">
+  <section class="panel" style="display: grid; grid-template-rows: auto 1fr;">
     <div class="panel-head">
-      <h2>Captured Session Events & Telemetry</h2>
-      <span id="eventcount" class="badge">0 events</span>
+      <h2>Threat Intelligence Dashboard</h2>
+      <span id="summary-badge" class="badge">Loading...</span>
     </div>
+
+    <!-- Auth input (only shown if API key is configured) -->
+    <div class="auth-input" id="auth-input" style="display: none;">
+      <label><input type="password" id="api-key-input" placeholder="Enter X-API-Key" style="width: 280px;"> <button class="small" id="save-api-key">Save</button> <span class="muted" style="font-size: 11px;">Stored in localStorage</span></label>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="summary-grid">
+      <div class="summary-card">
+        <div class="label">Active Sessions</div>
+        <div class="value accent" id="active-sessions">0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Total Sessions</div>
+        <div class="value" id="total-sessions">0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Total Commands</div>
+        <div class="value info" id="total-commands">0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Blocked Attempts</div>
+        <div class="value danger" id="blocked-attempts">0</div>
+      </div>
+    </div>
+
+    <!-- Threat breakdown -->
+    <div class="threat-breakdown">
+      <div style="font-weight: 600; margin-bottom: 8px; color: var(--text);">MITRE ATT&CK Threat Breakdown</div>
+      <div id="threat-breakdown"></div>
+    </div>
+
+    <!-- Top threat sessions -->
+    <div style="padding: 0 16px 16px;">
+      <div style="font-weight: 600; margin-bottom: 8px; color: var(--text);">Top Threat Sessions</div>
+      <div id="top-sessions"></div>
+    </div>
+
+    <!-- Captured events with filters -->
+    <div class="filter-bar" style="border-top: 1px solid var(--line); margin-top: 8px;">
+      <input type="text" id="event-search" placeholder="Search events..." style="flex: 2;">
+      <select id="event-filter-category">
+        <option value="">All Categories</option>
+        <option value="Discovery">Discovery</option>
+        <option value="Execution">Execution</option>
+        <option value="Credential Access">Credential Access</option>
+        <option value="Defense Evasion">Defense Evasion</option>
+        <option value="Collection">Collection</option>
+        <option value="Exploit/Unsupported">Exploit/Unsupported</option>
+      </select>
+      <button class="small" id="clear-filters">Clear</button>
+    </div>
+
     <div id="events"></div>
     <div class="bar">
       <button id="refresh" class="secondary" type="button">Refresh Events</button>
-      <span class="muted">Auto-refreshes every 5s</span>
+      <span class="muted" id="event-count">0 events · Auto-refreshes every 5s</span>
     </div>
   </section>
 </main>
@@ -219,11 +441,39 @@ const form = document.querySelector('#cmdform');
 const input = document.querySelector('#cmd');
 const statusEl = document.querySelector('#status');
 const modelBadge = document.querySelector('#model-badge');
+const authInput = document.querySelector('#auth-input');
+const apiKeyInput = document.querySelector('#api-key-input');
+const saveApiKeyBtn = document.querySelector('#save-api-key');
+const summaryBadge = document.querySelector('#summary-badge');
+const eventCountEl = document.querySelector('#event-count');
+const searchInput = document.querySelector('#event-search');
+const filterSelect = document.querySelector('#event-filter-category');
+const clearFiltersBtn = document.querySelector('#clear-filters');
 
 let ws = null;
 let currentPrompt = 'user@asterion-corp:/$ ';
 let history = [];
 let historyIndex = -1;
+let allEvents = [];
+
+// API key handling
+let apiKey = localStorage.getItem('phantomnet_api_key') || '';
+if (apiKey) {
+  apiKeyInput.value = apiKey;
+  authInput.style.display = 'none';
+} else {
+  authInput.style.display = 'flex';
+}
+
+saveApiKeyBtn.addEventListener('click', () => {
+  apiKey = apiKeyInput.value.trim();
+  if (apiKey) {
+    localStorage.setItem('phantomnet_api_key', apiKey);
+    authInput.style.display = 'none';
+    loadSummary();
+    loadEvents();
+  }
+});
 
 function write(text) {
   terminal.textContent += text;
@@ -323,59 +573,234 @@ async function loadHealth() {
   }
 }
 
-async function loadEvents() {
+async function loadSummary() {
   try {
-    const res = await fetch('/api/events?limit=100');
-    const data = await res.json();
-    const box = document.querySelector('#events');
-    box.replaceChildren();
-
-    const count = data.events ? data.events.length : 0;
-    document.querySelector('#eventcount').textContent = `${count} events`;
-
-    if (!data.events || data.events.length === 0) {
-      const emptyMsg = document.createElement('div');
-      emptyMsg.style.padding = '16px';
-      emptyMsg.style.color = 'var(--muted)';
-      emptyMsg.textContent = 'No telemetry events recorded yet.';
-      box.appendChild(emptyMsg);
+    const headers = apiKey ? { 'X-API-Key': apiKey } : {};
+    const res = await fetch('/api/telemetry/summary', { headers });
+    if (!res.ok) {
+      if (res.status === 401) {
+        summaryBadge.textContent = 'API key required';
+        authInput.style.display = 'flex';
+      }
       return;
     }
+    const data = await res.json();
+    summaryBadge.textContent = 'Updated';
 
-    for (const ev of data.events) {
-      const article = document.createElement('article');
-      article.className = 'event';
+    // Update summary cards
+    document.querySelector('#active-sessions').textContent = data.active_sessions || 0;
+    document.querySelector('#total-sessions').textContent = data.total_sessions || 0;
+    document.querySelector('#total-commands').textContent = data.total_commands || 0;
+    document.querySelector('#blocked-attempts').textContent = data.total_blocked_attempts || 0;
 
-      const header = document.createElement('div');
-      header.className = 'event-header';
-      header.innerHTML = `<span>${new Date(ev.timestamp * 1000).toLocaleTimeString()}</span><span>Session: ${ev.session_id}</span>`;
+    // Threat breakdown
+    const breakdownEl = document.querySelector('#threat-breakdown');
+    breakdownEl.replaceChildren();
 
-      const cmd = document.createElement('div');
-      cmd.className = 'event-cmd';
-      cmd.textContent = `${ev.cwd} $ ${ev.command}`;
+    const categoryIcons = {
+      'Discovery': '🔍',
+      'Execution': '⚡',
+      'Credential Access': '🔐',
+      'Defense Evasion': '🛡️',
+      'Collection': '📦',
+      'Exploit/Unsupported': '⚠️'
+    };
 
-      article.appendChild(header);
-      article.appendChild(cmd);
+    const techniqueIds = {
+      'Discovery': ['T1083', 'T1082', 'T1057', 'T1033', 'T1087', 'T1069'],
+      'Execution': ['T1059', 'T1059.004', 'T1105', 'T1204'],
+      'Credential Access': ['T1003', 'T1078', 'T1555', 'T1556'],
+      'Defense Evasion': ['T1070', 'T1036', 'T1562', 'T1211'],
+      'Collection': ['T1005', 'T1119', 'T1560', 'T1025'],
+      'Exploit/Unsupported': ['T1190', 'T1068', 'T1210']
+    };
 
-      if (ev.output && ev.output !== '__CLEAR__') {
-        const p = document.createElement('p');
-        p.textContent = ev.output.length > 500 ? ev.output.slice(0, 500) + '...' : ev.output;
-        article.appendChild(p);
+    const threatBreakdown = data.threat_breakdown || {};
+    if (Object.keys(threatBreakdown).length === 0) {
+      const empty = document.createElement('div');
+      empty.style.padding = '16px';
+      empty.style.color = 'var(--muted)';
+      empty.textContent = 'No threat activity recorded yet.';
+      breakdownEl.appendChild(empty);
+    } else {
+      for (const [category, info] of Object.entries(threatBreakdown)) {
+        const div = document.createElement('div');
+        div.className = 'threat-category';
+        const count = info.count || 0;
+        const icon = categoryIcons[category] || '📋';
+        const techniques = techniqueIds[category] || [];
+        div.innerHTML = `
+          <div class="name">${icon} ${category}</div>
+          <div>
+            <div class="count">${count} commands</div>
+            <div class="techniques">Techniques: ${techniques.join(', ')}</div>
+          </div>
+        `;
+        breakdownEl.appendChild(div);
       }
-
-      box.appendChild(article);
     }
+
+    // Top threat sessions
+    const topSessionsEl = document.querySelector('#top-sessions');
+    topSessionsEl.replaceChildren();
+    const topSessions = data.top_threat_sessions || [];
+    if (topSessions.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.padding = '16px';
+      empty.style.color = 'var(--muted)';
+      empty.textContent = 'No threat sessions yet.';
+      topSessionsEl.appendChild(empty);
+    } else {
+      for (const sess of topSessions) {
+        const div = document.createElement('div');
+        div.className = 'top-session';
+        div.innerHTML = `
+          <div class="session-header">
+            <span class="session-id">${sess.session_id || 'unknown'}</span>
+            <span class="session-score">Score: ${sess.threat_score || 0}</span>
+          </div>
+          <div class="session-details">
+            Commands: ${sess.command_count || 0} · Blocked: ${sess.blocked_count || 0} · Techniques: ${(sess.techniques || []).join(', ')}
+          </div>
+        `;
+        topSessionsEl.appendChild(div);
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load summary:', err);
+    summaryBadge.textContent = 'Error';
+  }
+}
+
+async function loadEvents() {
+  try {
+    const headers = apiKey ? { 'X-API-Key': apiKey } : {};
+    const res = await fetch('/api/events?limit=200', { headers });
+    if (!res.ok) {
+      if (res.status === 401) {
+        authInput.style.display = 'flex';
+      }
+      return;
+    }
+    const data = await res.json();
+    allEvents = data.events || [];
+    renderEvents();
   } catch (err) {
     console.error('Failed to load events:', err);
   }
 }
 
+function renderEvents() {
+  const box = document.querySelector('#events');
+  box.replaceChildren();
+
+  const searchTerm = searchInput.value.toLowerCase();
+  const filterCategory = filterSelect.value;
+
+  let filtered = allEvents.filter(ev => {
+    const matchesSearch = !searchTerm ||
+      (ev.command && ev.command.toLowerCase().includes(searchTerm)) ||
+      (ev.output && ev.output.toLowerCase().includes(searchTerm)) ||
+      (ev.session_id && ev.session_id.toLowerCase().includes(searchTerm)) ||
+      (ev.cwd && ev.cwd.toLowerCase().includes(searchTerm));
+
+    const matchesCategory = !filterCategory || (ev.mitre_category === filterCategory);
+
+    return matchesSearch && matchesCategory;
+  });
+
+  const count = filtered.length;
+  eventCountEl.textContent = `${count} events${allEvents.length !== count ? ` / ${allEvents.length} total` : ''} · Auto-refreshes every 5s`;
+
+  if (count === 0) {
+    const emptyMsg = document.createElement('div');
+    emptyMsg.style.padding = '16px';
+    emptyMsg.style.color = 'var(--muted)';
+    emptyMsg.textContent = allEvents.length === 0 ? 'No telemetry events recorded yet.' : 'No events match current filters.';
+    box.appendChild(emptyMsg);
+    return;
+  }
+
+  // MITRE category detection for events that might not have it
+  const categoryMap = {
+    'ls': 'Discovery', 'find': 'Discovery', 'cat': 'Collection', 'grep': 'Collection',
+    'head': 'Collection', 'tail': 'Collection', 'whoami': 'Discovery', 'id': 'Discovery',
+    'uname': 'Discovery', 'hostname': 'Discovery', 'env': 'Discovery', 'ps': 'Discovery',
+    'bash': 'Execution', 'sh': 'Execution', 'python': 'Execution', 'wget': 'Execution',
+    'curl': 'Execution', 'sudo': 'Credential Access', 'su': 'Credential Access',
+    'clear': 'Defense Evasion', 'rm': 'Defense Evasion', 'touch': 'Defense Evasion',
+    'ssh': 'Exploit/Unsupported', 'nmap': 'Exploit/Unsupported', 'nc': 'Exploit/Unsupported'
+  };
+
+  for (const ev of filtered) {
+    const article = document.createElement('article');
+    article.className = 'event';
+
+    const header = document.createElement('div');
+    header.className = 'event-header';
+    // Safe text content only - no innerHTML with untrusted data
+    const timeEl = document.createElement('span');
+    timeEl.textContent = new Date(ev.timestamp * 1000).toLocaleTimeString();
+    const sessionEl = document.createElement('span');
+    sessionEl.textContent = `Session: ${ev.session_id}`;
+    header.appendChild(timeEl);
+    header.appendChild(sessionEl);
+
+    const cmd = document.createElement('div');
+    cmd.className = 'event-cmd';
+    cmd.textContent = `${ev.cwd} $ ${ev.command}`;
+
+    // MITRE tags
+    const mitreTags = document.createElement('div');
+    mitreTags.className = 'mitre-tags';
+    const baseCmd = ev.command?.split(' ')[0] || '';
+    const category = ev.mitre_category || categoryMap[baseCmd] || 'Unknown';
+    const tag = document.createElement('span');
+    tag.className = 'mitre-tag';
+    tag.textContent = category;
+    mitreTags.appendChild(tag);
+
+    // Add technique ID if available
+    if (ev.mitre_techniques && Array.isArray(ev.mitre_techniques) && ev.mitre_techniques.length > 0) {
+      for (const tech of ev.mitre_techniques) {
+        const techTag = document.createElement('span');
+        techTag.className = 'mitre-tag';
+        techTag.textContent = tech;
+        mitreTags.appendChild(techTag);
+      }
+    }
+
+    article.appendChild(header);
+    article.appendChild(cmd);
+    article.appendChild(mitreTags);
+
+    if (ev.output && ev.output !== '__CLEAR__') {
+      const p = document.createElement('p');
+      const outText = ev.output.length > 500 ? ev.output.slice(0, 500) + '...' : ev.output;
+      p.textContent = outText;
+      article.appendChild(p);
+    }
+
+    box.appendChild(article);
+  }
+}
+
+searchInput.addEventListener('input', renderEvents);
+filterSelect.addEventListener('change', renderEvents);
+clearFiltersBtn.addEventListener('click', () => {
+  searchInput.value = '';
+  filterSelect.value = '';
+  renderEvents();
+});
+
 document.querySelector('#refresh').addEventListener('click', loadEvents);
 
 connect();
 loadHealth();
+loadSummary();
 loadEvents();
 setInterval(loadEvents, 5000);
+setInterval(loadSummary, 30000);
 </script>
 </body>
 </html>

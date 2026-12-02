@@ -1,3 +1,47 @@
-fastapi
-uvicorn[standard]
-pydantic
+# PhantomNet Extended Dependencies
+# Optional packages for enhanced functionality
+
+# Monitoring & Observability
+opentelemetry-api==1.45.1
+opentelemetry-sdk==1.45.1
+opentelemetry-exporter-otlp-proto-grpc==1.45.1
+opentelemetry-exporter-otlp-proto-common==1.45.1
+opentelemetry-semantic-conventions==0.66b1
+
+# Kubernetes Integration (if deploying to K8s)
+kubernetes==37.0.1
+
+# Rich CLI Output
+rich==15.0.0
+click==8.5.0
+typer==0.27.3
+colorama==0.4.6
+
+# Advanced HTTP
+aiohttp==3.14.5
+aiohttp-retry==2.9.1
+httpx2==2.13.1
+httpcore2==2.13.1
+
+# Database/ORM (if needed)
+# sqlalchemy==2.0.30
+# alembic==1.13.1
+
+# Serialization
+orjson==3.13.0
+msgpack==1.1.0
+
+# Cryptography
+cryptography==42.0.5
+bcrypt==5.0.0
+
+# ML/AI (if doing local inference)
+# torch==2.4.0
+# transformers==4.42.0
+
+# Profiling
+pyinstrument==4.6.1
+
+# Development
+ipython==8.25.0
+ipdb==0.13.13

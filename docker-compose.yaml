@@ -1,0 +1,120 @@
+# PhantomNet Honeypot - Docker Compose
+# Run with: docker-compose up -d
+#
+# This compose file sets up:
+# - phantomnet: The main honeypot API server
+# - ollama: Ollama LLM server for content generation
+#
+# For GPU support, add 'deploy.resources.reservations.devices' to ollama service
+
+version: '3.8'
+
+services:
+  phantomnet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: phantomnet-honeypot
+    ports:
+      - "8000:8000"
+    environment:
+      # Ollama connection (uses host.docker.internal for host networking)
+      - PHANTOMNET_OLLAMA_URL=http://ollama:11434/api/generate
+      - PHANTOMNET_MODEL=llama3.2:3b
+      - PHANTOMNET_OLLAMA_TIMEOUT=30
+
+      # Security settings
+      - PHANTOMNET_API_KEY=${PHANTOMNET_API_KEY:-}  # Set to enable API auth
+      - PHANTOMNET_RATE_WINDOW=60
+      - PHANTOMNET_RATE_MAX=30
+      - PHANTOMNET_SESSION_TTL=3600
+      - PHANTOMNET_MAX_SESSIONS=500
+
+      # Database
+      - PHANTOMNET_DB_PATH=/app/data/phantomnet.db
+    volumes:
+      - phantomnet-data:/app/data
+      - phantomnet-logs:/app/logs
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - phantomnet-network
+    # For FUSE mount support (if needed)
+    # devices:
+    #   - /dev/fuse:/dev/fuse
+    # cap_add:
+    #   - SYS_ADMIN
+    # security_opt:
+    #   - apparmor:unconfined
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: phantomnet-ollama
+    ports:
+      - "11434:11434"
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+      - OLLAMA_ORIGINS=*
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - phantomnet-network
+    # For GPU support (NVIDIA)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # Optional: Prometheus for metrics scraping
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   container_name: phantomnet-prometheus
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     - ./prometheus.yml:/etc/prometheus/prometheus.yml
+  #     - prometheus-data:/prometheus
+  #   networks:
+  #     - phantomnet-network
+
+  # Optional: Grafana for dashboards
+  # grafana:
+  #   image: grafana/grafana:latest
+  #   container_name: phantomnet-grafana
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     - GF_SECURITY_ADMIN_USER=admin
+  #     - GF_SECURITY_ADMIN_PASSWORD=admin
+  #   volumes:
+  #     - grafana-data:/var/lib/grafana
+  #   networks:
+  #     - phantomnet-network
+
+volumes:
+  phantomnet-data:
+    driver: local
+  phantomnet-logs:
+    driver: local
+  ollama-data:
+    driver: local
+  # prometheus-data:
+  #   driver: local
+  # grafana-data:
+  #   driver: local
+
+networks:
+  phantomnet-network:
+    driver: bridge

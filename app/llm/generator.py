@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ MODEL = os.getenv("PHANTOMNET_MODEL", "llama3.2:3b")
 OLLAMA_URL = os.getenv("PHANTOMNET_OLLAMA_URL", "http://localhost:11434/api/generate")
 OLLAMA_TIMEOUT = int(os.getenv("PHANTOMNET_OLLAMA_TIMEOUT", "15"))
 LORE_PATH = Path(__file__).resolve().parents[2] / "data" / "company" / "lore.txt"
-ALLOWED_EXTENSIONS = {".txt", ".log", ".csv", ".md", ".conf", ".ini", ".json", ".yaml", ".yml"}
+ALLOWED_EXTENSIONS = {".txt", ".log", ".csv", ".md", ".conf", ".ini", ".json", ".yaml", ".yml", ".pdf", ".xlsx", ".xls", ".doc", ".docx", ".ppt", ".pptx"}
 
 
 def _company_lore() -> str:
@@ -92,6 +93,8 @@ _LORE_DIRECTORY_FALLBACKS = {
         "vendor_invoices_oct2026.csv",
         "internal_audit_notes.md",
         "tax_compliance_bangalore.log",
+        "q1_report.pdf",
+        "budget.xlsx",
     ],
     "/Engineering": [
         "architecture_roadmap.md",
@@ -99,12 +102,16 @@ _LORE_DIRECTORY_FALLBACKS = {
         "service_mesh_config.json",
         "incident_postmortem_oct2026.txt",
         "api_gateway.conf",
+        "system_design.docx",
+        "api_spec.pdf",
     ],
     "/HR": [
         "employee_directory_2026.csv",
         "leave_policy_india.txt",
         "compensation_bands.md",
         "onboarding_guide.txt",
+        "org_chart.pdf",
+        "benefits_summary.xlsx",
     ],
     "/Security": [
         "incident_response_playbook.md",
@@ -112,12 +119,16 @@ _LORE_DIRECTORY_FALLBACKS = {
         "siem_alert_thresholds.json",
         "pam_access_audit.log",
         "vulnerability_scan_q3.log",
+        "threat_model.pdf",
+        "access_review.xlsx",
     ],
     "/Operations": [
         "server_inventory_blr.csv",
         "backup_rotation_schedule.txt",
         "vpn_concentrator_config.ini",
         "datacenter_power_audit.md",
+        "runbook.docx",
+        "capacity_plan.pdf",
     ],
 }
 
@@ -197,6 +208,18 @@ def _fallback_file_content(path: str) -> str:
             "2026-10-28 08:00:01 INFO  [audit] Node asterion-gw-01 synchronized.\n"
             "2026-10-28 08:14:22 WARN  [auth] Failed attempt for user 'guest' from 10.0.14.88.\n"
             "2026-10-28 08:30:00 INFO  [backup] Routine snapshot completed for /Finance.\n"
+        )
+    elif suffix in {".pdf", ".xlsx", ".xls", ".doc", ".docx", ".ppt", ".pptx"}:
+        # Use deterministic SHA256 for stable document IDs across restarts
+        doc_hash = hashlib.sha256(safe_path.encode()).hexdigest()[:8].upper()
+        body = (
+            f"[Binary document content - {suffix.upper()} format]\n"
+            f"Department: {dept}\n"
+            f"Generated: 2026-10-28\n"
+            f"Document ID: DOC-{doc_hash}\n\n"
+            "This is a simulated binary document placeholder for honeypot deception.\n"
+            "Actual binary content would be rendered by appropriate viewer applications.\n"
+            "All data is synthetic and contains no actionable intelligence.\n"
         )
     else:
         body = (

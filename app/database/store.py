@@ -1,9 +1,10 @@
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parents[2] / "data" / "phantomnet.db"
+DB_PATH = Path(os.getenv("PHANTOMNET_DB_PATH", Path(__file__).resolve().parents[2] / "data" / "phantomnet.db"))
 _INITIALIZED_DBS: set[str] = set()
 
 

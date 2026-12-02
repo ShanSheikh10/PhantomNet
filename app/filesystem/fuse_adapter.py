@@ -265,12 +265,32 @@ def main():
         help="Path where the virtual filesystem will be mounted",
     )
     parser.add_argument(
+        "--db-path",
+        default=None,
+        help="Path to SQLite database (defaults to PHANTOMNET_DB_PATH or ./data/phantomnet.db)",
+    )
+    parser.add_argument(
+        "-f", "--foreground",
+        action="store_true",
+        help="Run in foreground (default)",
+    )
+    parser.add_argument(
+        "-d", "--debug",
+        action="store_true",
+        help="Enable debug logging",
+    )
+    parser.add_argument(
         "--background",
         action="store_true",
         help="Run mount process in background",
     )
     args = parser.parse_args()
-    mount_phantomnet(args.mountpoint, foreground=not args.background)
+
+    if args.debug:
+        logging.basicConfig(level=logging.DEBUG)
+
+    foreground = not args.background if args.background else True
+    mount_phantomnet(args.mountpoint, foreground=foreground, db_path=args.db_path)
 
 
 if __name__ == "__main__":
